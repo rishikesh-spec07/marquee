@@ -22,7 +22,7 @@ export const MarqueeMovingLogo: React.FC<MarqueeMovingLogoProps> = ({
 
   useEffect(() => {
     const img = new Image();
-    img.src = '/marquee-emblem.png';
+    img.src = `${import.meta.env.BASE_URL}marquee-emblem.png`;
     img.onload = () => {
       imgRef.current = img;
       setImageLoaded(true);
@@ -168,7 +168,7 @@ export const MarqueeMovingLogo: React.FC<MarqueeMovingLogoProps> = ({
         {/* Fallback Static Emblem while loading */}
         {!imageLoaded && (
           <img
-            src="/marquee-emblem.png"
+            src={`${import.meta.env.BASE_URL}marquee-emblem.png`}
             alt="Marquee Emblem"
             className="w-full h-full object-contain"
           />
@@ -193,7 +193,7 @@ export const MarqueeMovingLogo: React.FC<MarqueeMovingLogoProps> = ({
         <div className="relative w-full max-w-[560px] aspect-[888/220] mt-3 filter drop-shadow-[0_12px_28px_rgba(0,0,0,0.9)]">
           {/* Base Typography Image */}
           <img
-            src="/marquee-text.png"
+            src={`${import.meta.env.BASE_URL}marquee-text.png`}
             alt="Marquee"
             className="w-full h-full object-contain pointer-events-none"
           />
@@ -213,7 +213,7 @@ export const MarqueeMovingLogo: React.FC<MarqueeMovingLogoProps> = ({
             }}
           >
             <img
-              src="/marquee-vinyl.png"
+              src={`${import.meta.env.BASE_URL}marquee-vinyl.png`}
               alt=""
               className="w-full h-full object-cover"
             />

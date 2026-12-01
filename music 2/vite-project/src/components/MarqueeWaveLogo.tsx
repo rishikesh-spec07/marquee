@@ -28,7 +28,7 @@ export const MarqueeWaveLogo: React.FC<MarqueeWaveLogoProps> = ({
   // Load the authentic original emblem artwork (pure white & platinum silver)
   useEffect(() => {
     const img = new Image();
-    img.src = '/marquee-emblem.png';
+    img.src = `${import.meta.env.BASE_URL}marquee-emblem.png`;
     img.onload = () => {
       imgRef.current = img;
       setImageLoaded(true);
@@ -150,7 +150,7 @@ export const MarqueeWaveLogo: React.FC<MarqueeWaveLogoProps> = ({
         {/* Fallback Static Emblem while loading */}
         {!imageLoaded && (
           <img
-            src="/marquee-emblem.png"
+            src={`${import.meta.env.BASE_URL}marquee-emblem.png`}
             alt="Marquee"
             className="w-full h-full object-contain filter drop-shadow-[0_0_8px_rgba(255,255,255,0.35)]"
           />
