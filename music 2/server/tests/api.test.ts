@@ -579,6 +579,59 @@ async function runTests() {
       assert.ok([200, 206, 502].includes(streamRes.status), 'Must respond with valid stream status');
     });
 
+    // -----------------------------------------------------------
+    // TEST 20: Native Client Auth Flow (X-Client: native)
+    // -----------------------------------------------------------
+    await test('Native Auth (X-Client: native): returns refreshToken in JSON, rotates & revokes', async () => {
+      const nativeEmail = `native_${Date.now()}@marquee.io`;
+      const signupRes = await makeRequest('/auth/signup', {
+        method: 'POST',
+        headers: { 'X-Client': 'native' },
+        body: {
+          email: nativeEmail,
+          username: `native_${Date.now().toString().slice(-6)}`,
+          password: 'NativePassword123!',
+          displayName: 'Native User',
+        },
+      });
+      assert.strictEqual(signupRes.status, 201);
+      assert.ok(signupRes.body.accessToken, 'accessToken returned');
+      assert.ok(signupRes.body.refreshToken, 'refreshToken returned in JSON body for native');
+
+      const firstRefresh = signupRes.body.refreshToken;
+      const refreshRes = await makeRequest('/auth/refresh', {
+        method: 'POST',
+        headers: { 'X-Client': 'native' },
+        body: { refreshToken: firstRefresh },
+      });
+      assert.strictEqual(refreshRes.status, 200);
+      assert.ok(refreshRes.body.accessToken, 'new accessToken returned');
+      assert.ok(refreshRes.body.refreshToken && refreshRes.body.refreshToken !== firstRefresh, 'rotated refreshToken returned');
+
+      // Reusing revoked token must fail with 401
+      const reuseRes = await makeRequest('/auth/refresh', {
+        method: 'POST',
+        headers: { 'X-Client': 'native' },
+        body: { refreshToken: firstRefresh },
+      });
+      assert.strictEqual(reuseRes.status, 401);
+
+      // Logout revokes current native refresh token
+      const logoutRes = await makeRequest('/auth/logout', {
+        method: 'POST',
+        headers: { 'X-Client': 'native' },
+        body: { refreshToken: refreshRes.body.refreshToken },
+      });
+      assert.strictEqual(logoutRes.status, 200);
+
+      const postLogoutRefresh = await makeRequest('/auth/refresh', {
+        method: 'POST',
+        headers: { 'X-Client': 'native' },
+        body: { refreshToken: refreshRes.body.refreshToken },
+      });
+      assert.strictEqual(postLogoutRefresh.status, 401);
+    });
+
     console.log('\n============================================================');
     console.log(`  TEST RESULTS: ${testsPassed} passed, ${testsFailed} failed`);
     console.log('============================================================\n');

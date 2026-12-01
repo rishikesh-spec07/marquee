@@ -38,6 +38,7 @@ import { MediaDetailsModal } from './MediaDetailsModal';
 import { MovieVideoPlayer } from '../player/MovieVideoPlayer';
 import { useMusicStore } from '../../store/useMusicStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { apiUrl } from '../../services/apiClient';
 
 const MOVIE_GENRES = [
   { id: 28, name: 'Action' },
@@ -166,7 +167,7 @@ export const MoviesHub: React.FC = () => {
         });
 
         // Load Continue Watching
-        fetch('/api/progress?filter_type=movie')
+        fetch(apiUrl('/api/progress?filter_type=movie'))
           .then((res) => res.json())
           .then((data) => {
             if (active && data.items) setContinueWatching(data.items);
@@ -245,7 +246,7 @@ export const MoviesHub: React.FC = () => {
     if (isAuthenticated) {
       try {
         if (nextState) {
-          await fetch('/api/watchlist', {
+          await fetch(apiUrl('/api/watchlist'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -260,7 +261,7 @@ export const MoviesHub: React.FC = () => {
           });
           showToast('Added to My List', 'check-circle');
         } else {
-          await fetch(`/api/watchlist?tmdb_id=${heroMovie.id}&media_type=movie`, { method: 'DELETE' });
+          await fetch(apiUrl(`/api/watchlist?tmdb_id=${heroMovie.id}&media_type=movie`), { method: 'DELETE' });
           showToast('Removed from My List', 'info');
         }
       } catch (e) {}

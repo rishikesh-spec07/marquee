@@ -18,6 +18,7 @@ import { MediaDetailsModal } from './movies/MediaDetailsModal';
 import { MovieVideoPlayer } from './player/MovieVideoPlayer';
 import { TMDB_POSTER_BASE_W342, type MovieItem } from '../services/mediaService';
 import { resolvePlaybackSource, type PlaybackSource } from '../services/playbackResolver';
+import { apiUrl } from '../services/apiClient';
 
 export const FavoriteMusicView: React.FC = () => {
   const {
@@ -61,7 +62,7 @@ export const FavoriteMusicView: React.FC = () => {
 
     // 2. Server sync if logged in
     if (isAuthenticated) {
-      fetch('/api/watchlist')
+      fetch(apiUrl('/api/watchlist'))
         .then((res) => res.json())
         .then((data) => {
           if (data.watchlist) {
@@ -96,7 +97,7 @@ export const FavoriteMusicView: React.FC = () => {
 
     if (isAuthenticated) {
       try {
-        await fetch(`/api/watchlist?tmdb_id=${tmdbId}&media_type=${mediaType}`, { method: 'DELETE' });
+        await fetch(apiUrl(`/api/watchlist?tmdb_id=${tmdbId}&media_type=${mediaType}`), { method: 'DELETE' });
         showToast('Removed from My List', 'info');
       } catch (e) {}
     } else {

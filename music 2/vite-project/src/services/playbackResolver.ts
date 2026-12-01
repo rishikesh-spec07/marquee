@@ -1,5 +1,6 @@
 import { VERIFIED_MOVIE_CHANNELS } from '../config/verifiedMovieChannels';
 import type { MovieItem } from './mediaService';
+import { apiUrl } from './apiClient';
 
 export type PlaybackSourceKind = 'licensed_file' | 'internet_archive' | 'youtube';
 
@@ -63,7 +64,7 @@ function saveResolverCache(): void {
  */
 async function fetchBackendContentSources(tmdbId: number, mediaType: string): Promise<any[]> {
   try {
-    const res = await fetch(`/api/content-sources/${mediaType}/${tmdbId}`);
+    const res = await fetch(apiUrl(`/api/content-sources/${mediaType}/${tmdbId}`));
     if (!res.ok) return [];
     const data = await res.json();
     return data.sources || [];
@@ -184,7 +185,7 @@ export async function resolvePlaybackSource(
 
   const licensed = backendSources.find((s) => s.kind === 'licensed_file');
   if (licensed) {
-    const serverProxyUrl = `/api/movies/stream?url=${encodeURIComponent(licensed.source_ref)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`;
+    const serverProxyUrl = apiUrl(`/api/movies/stream?url=${encodeURIComponent(licensed.source_ref)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`);
     const resolved: PlaybackSource = {
       kind: 'licensed_file',
       url: serverProxyUrl,
@@ -206,7 +207,7 @@ export async function resolvePlaybackSource(
   // 2. Check internet_archive from backend content_sources or Archive.org
   const iaSource = backendSources.find((s) => s.kind === 'internet_archive');
   if (iaSource) {
-    const serverProxyUrl = `/api/movies/stream?url=${encodeURIComponent(iaSource.source_ref)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`;
+    const serverProxyUrl = apiUrl(`/api/movies/stream?url=${encodeURIComponent(iaSource.source_ref)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`);
     const resolved: PlaybackSource = {
       kind: 'internet_archive',
       url: serverProxyUrl,
@@ -231,7 +232,7 @@ export async function resolvePlaybackSource(
     const iaDynamic = await searchInternetArchive(movie.title, movie.year);
     if (iaDynamic) {
       iaDynamic.tmdbId = movie.id;
-      iaDynamic.url = `/api/movies/stream?url=${encodeURIComponent(iaDynamic.url)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`;
+      iaDynamic.url = apiUrl(`/api/movies/stream?url=${encodeURIComponent(iaDynamic.url)}&tmdbId=${movie.id}&mediaType=${movie.mediaType}`);
       iaDynamic.sourceName = 'Internet Archive (Server Stream)';
       RESOLVER_CACHE.set(cacheKey, { source: iaDynamic, timestamp: Date.now() });
       saveResolverCache();
@@ -268,7 +269,7 @@ export async function resolvePlaybackSource(
   }
 
   // 4. Default Server Cinema Stream: stream movie through the server with HTTP 206 Partial Content
-  const serverStreamUrl = `/api/movies/stream?tmdbId=${movie.id}&mediaType=${movie.mediaType}&title=${encodeURIComponent(movie.title)}`;
+  const serverStreamUrl = apiUrl(`/api/movies/stream?tmdbId=${movie.id}&mediaType=${movie.mediaType}&title=${encodeURIComponent(movie.title)}`);
   const defaultServerSource: PlaybackSource = {
     kind: 'licensed_file',
     url: serverStreamUrl,

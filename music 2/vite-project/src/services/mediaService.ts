@@ -1,5 +1,6 @@
 import { HERO_MOVIES, RECOMMENDATIONS, CATEGORY_MOVIES_MAP } from '../data/moviesData';
 import type { Movie } from '../types';
+import { apiUrl } from './apiClient';
 
 // Image base paths from TMDB configuration
 export const TMDB_POSTER_BASE_W342 = 'https://image.tmdb.org/t/p/w342';
@@ -200,7 +201,7 @@ async function tmdbProxyFetch<T = any>(endpoint: string, params: Record<string, 
   }
 
   const queryStr = searchParams.toString();
-  const url = `/api/tmdb/${cleanEndpoint}${queryStr ? `?${queryStr}` : ''}`;
+  const url = apiUrl(`/api/tmdb/${cleanEndpoint}${queryStr ? `?${queryStr}` : ''}`);
 
   const res = await fetch(url, {
     method: 'GET',

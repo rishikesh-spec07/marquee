@@ -98,9 +98,12 @@ export function getAllowedOrigins(): string[] {
       }
     });
 
-  // Always allow standard local dev servers
+  // Always allow standard local dev servers & Capacitor native origins (exact origins)
   origins.add('http://localhost:5173');
   origins.add('http://127.0.0.1:5173');
+  origins.add('https://localhost');
+  origins.add('capacitor://localhost');
+  origins.add('http://localhost');
 
   // Read current tunnel URL dynamically from environment (e.g. TUNNEL_URL or CLOUDFLARE_TUNNEL_URL)
   const tunnelUrl = process.env.TUNNEL_URL || process.env.CLOUDFLARE_TUNNEL_URL;

@@ -2,6 +2,7 @@
 // Highly optimized: 1-unit calls preferred (videos.mostPopular, playlistItems.uploads, batch videos.list)
 // search.list (100 units) strictly debounced (400ms, >=3 chars), aggressive memory + IndexedDB cache, SWR
 import { apiKeyManager } from './apiKeyManager';
+import { apiUrl } from './apiClient';
 import { useMusicStore } from '../store/useMusicStore';
 import { CURATED_YOUTUBE_CHANNELS, getUploadsPlaylistId, type YouTubeChannelConfig } from '../config/youtubeChannels';
 import { deadTracksStorage } from './deadTracksStorage';
@@ -192,7 +193,7 @@ class YouTubeDataService {
       qs.set('key', apiKey);
       return `https://www.googleapis.com/youtube/v3/${endpoint}?${qs.toString()}`;
     }
-    return `/api/youtube/${endpoint}?${qs.toString()}`;
+    return apiUrl(`/api/youtube/${endpoint}?${qs.toString()}`);
   }
 
   /**

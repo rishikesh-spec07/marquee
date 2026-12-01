@@ -27,6 +27,10 @@ export function isHttpsRequest(req: Request): boolean {
   );
 }
 
+function isNativeClient(req: Request): boolean {
+  return String(req.headers['x-client'] || '').toLowerCase() === 'native';
+}
+
 function setRefreshCookie(req: Request, res: Response, rawToken: string) {
   const isSecure = isHttpsRequest(req);
   res.cookie(COOKIE_NAME, rawToken, {
@@ -139,6 +143,7 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<void> =>
     res.status(201).json({
       message: 'Account created successfully.',
       accessToken,
+      ...(isNativeClient(req) ? { refreshToken: rawRefreshToken } : {}),
       user: {
         id: userId,
         email: cleanEmail,
@@ -235,6 +240,7 @@ authRouter.post('/login', loginRateLimiter, async (req: Request, res: Response):
     res.json({
       message: 'Logged in successfully.',
       accessToken,
+      ...(isNativeClient(req) ? { refreshToken: rawRefreshToken } : {}),
       user: {
         id: userId,
         email: user.email,
@@ -254,7 +260,10 @@ authRouter.post('/login', loginRateLimiter, async (req: Request, res: Response):
 // -------------------------------------------------------------
 authRouter.post('/logout', async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawRefreshToken = req.cookies?.[COOKIE_NAME];
+    const nativeToken = isNativeClient(req)
+      ? req.body?.refreshToken || req.headers.authorization?.replace(/^Bearer\s+/i, '').trim()
+      : undefined;
+    const rawRefreshToken = req.cookies?.[COOKIE_NAME] || nativeToken;
     if (rawRefreshToken) {
       const tokenHash = hashToken(rawRefreshToken);
       await query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ?', [tokenHash]);
@@ -274,7 +283,10 @@ authRouter.post('/logout', async (req: Request, res: Response): Promise<void> =>
 // -------------------------------------------------------------
 authRouter.post('/refresh', async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawRefreshToken = req.cookies?.[COOKIE_NAME];
+    const nativeToken = isNativeClient(req)
+      ? req.body?.refreshToken || req.headers.authorization?.replace(/^Bearer\s+/i, '').trim()
+      : undefined;
+    const rawRefreshToken = req.cookies?.[COOKIE_NAME] || nativeToken;
     if (!rawRefreshToken) {
       res.status(401).json({ error: 'No refresh token provided.' });
       return;
@@ -341,6 +353,7 @@ authRouter.post('/refresh', async (req: Request, res: Response): Promise<void> =
 
     res.json({
       accessToken: newAccessToken,
+      ...(isNativeClient(req) ? { refreshToken: newRawRefreshToken } : {}),
       user: {
         id: userId,
         email: record.email,

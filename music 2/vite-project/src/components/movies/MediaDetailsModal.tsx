@@ -32,6 +32,7 @@ import {
 import { resolvePlaybackSource, type PlaybackSource } from '../../services/playbackResolver';
 import { MOVIE_SERVERS, MovieServer } from '../../services/movieServers';
 import { useMusicStore } from '../../store/useMusicStore';
+import { apiUrl } from '../../services/apiClient';
 
 interface MediaDetailsModalProps {
   movie: MovieItem;
@@ -86,7 +87,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       // 2. If authenticated, check server watchlist
       if (isAuthenticated) {
         try {
-          const res = await fetch('/api/watchlist');
+          const res = await fetch(apiUrl('/api/watchlist'));
           if (res.ok) {
             const data = await res.json();
             const found = (data.watchlist || []).some((w: any) => Number(w.tmdb_id) === movie.id);
@@ -187,7 +188,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     if (isAuthenticated) {
       try {
         if (nextState) {
-          await fetch('/api/watchlist', {
+          await fetch(apiUrl('/api/watchlist'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -199,7 +200,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
           });
           showToast(`Added "${movie.title}" to My List`, 'check');
         } else {
-          await fetch(`/api/watchlist?tmdb_id=${movie.id}&media_type=${movie.mediaType}`, {
+          await fetch(apiUrl(`/api/watchlist?tmdb_id=${movie.id}&media_type=${movie.mediaType}`), {
             method: 'DELETE',
           });
           showToast(`Removed "${movie.title}" from My List`, 'info');

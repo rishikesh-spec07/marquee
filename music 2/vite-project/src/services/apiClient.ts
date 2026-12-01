@@ -5,6 +5,59 @@
  * Automatically transparently refreshes expired sessions and handles offline queues.
  */
 
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
+
+export const API_BASE_URL = (
+  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL) ||
+  ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+export function isNativeClient(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+export function apiUrl(endpoint: string): string {
+  if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
+    return endpoint;
+  }
+  const normalized = endpoint.startsWith('/api')
+    ? endpoint
+    : endpoint.startsWith('/')
+    ? `/api${endpoint}`
+    : `/api/${endpoint}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalized}` : normalized;
+}
+
+const NATIVE_REFRESH_KEY = 'marquee_native_refresh_token';
+
+async function getNativeRefreshToken(): Promise<string | null> {
+  if (!isNativeClient()) return null;
+  try {
+    const { value } = await Preferences.get({ key: NATIVE_REFRESH_KEY });
+    return value || null;
+  } catch {
+    return null;
+  }
+}
+
+async function setNativeRefreshToken(token: string | null): Promise<void> {
+  if (!isNativeClient()) return;
+  try {
+    if (!token) {
+      await Preferences.remove({ key: NATIVE_REFRESH_KEY });
+    } else {
+      await Preferences.set({ key: NATIVE_REFRESH_KEY, value: token });
+    }
+  } catch {}
+}
+
 export interface ApiResponse<T = any> {
   data?: T;
   error?: string;
@@ -80,14 +133,12 @@ export async function apiRequest<T = any>(
   isRetry = false
 ): Promise<ApiResponse<T>> {
   // Normalize path (supports either '/api/...' or '/...')
-  const url = endpoint.startsWith('http')
-    ? endpoint
-    : endpoint.startsWith('/api')
-    ? endpoint
-    : `/api${endpoint}`;
+  const url = apiUrl(endpoint);
+  const native = isNativeClient();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...(native ? { 'X-Client': 'native' } : {}),
     ...(options.headers as Record<string, string>),
   };
 
@@ -99,7 +150,7 @@ export async function apiRequest<T = any>(
     const res = await fetch(url, {
       ...options,
       headers,
-      credentials: 'include', // Sends HttpOnly refresh cookies
+      credentials: 'include', // Sends HttpOnly refresh cookies on web
     });
 
     // 401 Unauthorized handling with Token Rotation (exempt /history to avoid session resets)
@@ -107,16 +158,24 @@ export async function apiRequest<T = any>(
       if (!isRefreshing) {
         isRefreshing = true;
         try {
-          const refreshRes = await fetch('/api/auth/refresh', {
+          const nativeRefresh = native ? await getNativeRefreshToken() : null;
+          const refreshRes = await fetch(apiUrl('/api/auth/refresh'), {
             method: 'POST',
             credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(native ? { 'X-Client': 'native' } : {}),
+            },
+            ...(native && nativeRefresh ? { body: JSON.stringify({ refreshToken: nativeRefresh }) } : {}),
           });
 
           if (refreshRes.ok) {
             const refreshData = await refreshRes.json();
             const newToken = refreshData.accessToken;
             setAccessToken(newToken);
+            if (native && refreshData.refreshToken) {
+              await setNativeRefreshToken(refreshData.refreshToken);
+            }
             onRefreshed(newToken);
             isRefreshing = false;
 
@@ -124,6 +183,7 @@ export async function apiRequest<T = any>(
             return apiRequest<T>(endpoint, options, true);
           } else {
             setAccessToken(null);
+            if (native) await setNativeRefreshToken(null);
             onRefreshed(null);
             isRefreshing = false;
           }
@@ -159,6 +219,10 @@ export async function apiRequest<T = any>(
         status: res.status,
         error: (data && data.error) || (data && data.message) || `Request failed with status ${res.status}`,
       };
+    }
+
+    if (native && data && typeof data === 'object' && data.refreshToken) {
+      await setNativeRefreshToken(data.refreshToken);
     }
 
     return { status: res.status, data };
@@ -241,12 +305,23 @@ export const api = {
     login: (data: { emailOrUsername: string; password: string }) =>
       apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
 
-    logout: () => {
+    logout: async () => {
       setAccessToken(null);
-      return apiRequest('/auth/logout', { method: 'POST' });
+      const nativeRefresh = await getNativeRefreshToken();
+      await setNativeRefreshToken(null);
+      return apiRequest('/auth/logout', {
+        method: 'POST',
+        ...(nativeRefresh ? { body: JSON.stringify({ refreshToken: nativeRefresh }) } : {}),
+      });
     },
 
-    refresh: () => apiRequest('/auth/refresh', { method: 'POST' }),
+    refresh: async () => {
+      const nativeRefresh = await getNativeRefreshToken();
+      return apiRequest('/auth/refresh', {
+        method: 'POST',
+        ...(nativeRefresh ? { body: JSON.stringify({ refreshToken: nativeRefresh }) } : {}),
+      });
+    },
 
     me: () => apiRequest('/auth/me'),
 

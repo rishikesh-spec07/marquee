@@ -34,6 +34,7 @@ import { MediaDetailsModal } from './MediaDetailsModal';
 import { MovieVideoPlayer } from '../player/MovieVideoPlayer';
 import { useMusicStore } from '../../store/useMusicStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { apiUrl } from '../../services/apiClient';
 
 const ANIMATION_GENRES = [
   { id: 28, name: 'Action & Adventure' },
@@ -154,7 +155,7 @@ export const AnimationHub: React.FC = () => {
         });
 
         // Load Continue Watching for animation
-        fetch('/api/progress?filter_type=animation')
+        fetch(apiUrl('/api/progress?filter_type=animation'))
           .then((res) => res.json())
           .then((data) => {
             if (active && data.items) setContinueWatching(data.items);
@@ -200,7 +201,7 @@ export const AnimationHub: React.FC = () => {
     if (isAuthenticated) {
       try {
         if (nextState) {
-          await fetch('/api/watchlist', {
+          await fetch(apiUrl('/api/watchlist'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -215,7 +216,7 @@ export const AnimationHub: React.FC = () => {
           });
           showToast('Added to My List', 'check-circle');
         } else {
-          await fetch(`/api/watchlist?tmdb_id=${heroAnimation.id}&media_type=animation`, { method: 'DELETE' });
+          await fetch(apiUrl(`/api/watchlist?tmdb_id=${heroAnimation.id}&media_type=animation`), { method: 'DELETE' });
           showToast('Removed from My List', 'info');
         }
       } catch (e) {}

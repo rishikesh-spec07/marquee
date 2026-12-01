@@ -27,6 +27,7 @@ import type { PlaybackSource } from '../../services/playbackResolver';
 import { MOVIE_SERVERS, MovieServer, DEFAULT_MOVIE_SERVER } from '../../services/movieServers';
 import { musicPlayer } from '../../services/playerCore';
 import { useMusicStore } from '../../store/useMusicStore';
+import { apiUrl } from '../../services/apiClient';
 
 interface MovieVideoPlayerProps {
   source?: PlaybackSource;
@@ -132,7 +133,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
       localStorage.setItem(localKey, JSON.stringify({ pos, dur, time: Date.now() }));
     } catch (e) {}
 
-    fetch('/api/progress', {
+    fetch(apiUrl('/api/progress'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -166,7 +167,7 @@ export const MovieVideoPlayer: React.FC<MovieVideoPlayerProps> = ({
       } catch (e) {}
 
       try {
-        const res = await fetch(`/api/progress?tmdb_id=${effectiveTmdbId}&media_type=${effectiveMediaType}`);
+        const res = await fetch(apiUrl(`/api/progress?tmdb_id=${effectiveTmdbId}&media_type=${effectiveMediaType}`));
         if (res.ok) {
           const data = await res.json();
           if (data.progress?.position_seconds > 10) {

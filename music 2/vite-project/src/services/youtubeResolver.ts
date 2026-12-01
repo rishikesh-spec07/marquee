@@ -1,6 +1,7 @@
 // Exact Song Audio Stream Resolver with Strict Integrity Verification (youtubeResolver.ts)
 import type { Song, ResolvedPlaybackSource, StreamResolutionResult } from '../types';
 import { apiKeyManager } from './apiKeyManager';
+import { apiUrl } from './apiClient';
 import { resolvedTracksStorage, getTrackCleanTitle, getTrackKey } from './resolvedTracksStorage';
 
 export const KNOWN_LABEL_CHANNELS = [
@@ -148,7 +149,7 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
       console.log(`[YouTube Resolver] Searching quota-optimized: "${query}"`);
       const searchUrl = apiKey
         ? `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=8&q=${encodeURIComponent(query)}&type=video&key=${encodeURIComponent(apiKey)}`
-        : `/api/youtube/search?part=snippet&maxResults=8&q=${encodeURIComponent(query)}&type=video`;
+        : apiUrl(`/api/youtube/search?part=snippet&maxResults=8&q=${encodeURIComponent(query)}&type=video`);
       const searchRes = await fetch(searchUrl);
 
       if (!searchRes.ok) {
@@ -173,7 +174,7 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
       // Fetch candidates with batched videos.list (status, snippet, contentDetails)
       const videosUrl = apiKey
         ? `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${videoIds.join(',')}&key=${encodeURIComponent(apiKey)}`
-        : `/api/youtube/videos?part=snippet,contentDetails,status&id=${videoIds.join(',')}`;
+        : apiUrl(`/api/youtube/videos?part=snippet,contentDetails,status&id=${videoIds.join(',')}`);
       const videosRes = await fetch(videosUrl);
 
       if (!videosRes.ok) {

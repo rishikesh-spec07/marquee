@@ -1,3 +1,5 @@
+import { apiUrl } from './apiClient';
+
 // Centralized VisionOS API Key & Engine Manager
 // Note: TMDB and YouTube API requests are proxied via /api/tmdb/* and /api/youtube/* on the backend (keys never exposed in browser)
 
@@ -130,7 +132,7 @@ export const apiKeyManager = {
     try {
       const targetUrl = key
         ? `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=music&key=${encodeURIComponent(key)}`
-        : `/api/youtube/search?part=snippet&maxResults=1&q=music`;
+        : apiUrl(`/api/youtube/search?part=snippet&maxResults=1&q=music`);
 
       const res = await fetch(targetUrl, {
         signal: controller.signal

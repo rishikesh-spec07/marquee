@@ -8,6 +8,7 @@ import {
   ImageOff
 } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
+import { apiUrl } from '../services/apiClient';
 import {
   resolveMovieTrailer,
   getMediaByCategory,
@@ -163,7 +164,7 @@ export const VideoWatchView: React.FC = () => {
           />
         ) : (
           <video
-            src={`/api/movies/stream?tmdbId=${activeVideo.tmdbId || ''}&mediaType=${isAnimation ? 'animation' : isTVSeries ? 'tv' : 'movie'}&title=${encodeURIComponent(activeVideo.title)}`}
+            src={apiUrl(`/api/movies/stream?tmdbId=${activeVideo.tmdbId || ''}&mediaType=${isAnimation ? 'animation' : isTVSeries ? 'tv' : 'movie'}&title=${encodeURIComponent(activeVideo.title)}`)}
             controls
             autoPlay
             playsInline
