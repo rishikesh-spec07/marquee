@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+
+# Build outputs & caches
+dist/
+dist-ssr/
+build/
+.vite/
+
+# Environment variables (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Testing & temporary artifacts
+test-results/
+playwright-report/
+scratch/
+*.log
+.DS_Store
+.tunnel-url
+_to_delete/
+
+# Local screenshot folders (preserve Playwright baselines in tests/screenshots)
+/screenshots/
+music 2/screenshots/
+
+# Local tools binaries
+tools/cloudflared
+music 2/tools/cloudflared
+
+# Local runtime DB & cache files
+server/data/*.json
+music 2/server/data/*.json
+
+# Android / Signing secrets & build artifacts
+*.keystore
+*.jks
+keystore.properties
+android/app/build/
+android/.gradle/
+*.apk
+*.aab
+
+# Editor directories
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

@@ -1,0 +1,20 @@
+{
+  "name": "soundsphere-visionos",
+  "version": "1.0.0",
+  "description": "SoundSphere - VisionOS Glass Movie & Music Platform",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node start-all.js",
+    "server": "npm --prefix server run start",
+    "server:watch": "npm --prefix server run dev",
+    "client": "npm --prefix vite-project run dev",
+    "tunnel": "node start-tunnel.js",
+    "build": "npm --prefix vite-project run build",
+    "test": "npm --prefix server run test",
+    "test:mobile": "npm --prefix vite-project run test:mobile"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module"
+}

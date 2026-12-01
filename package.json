@@ -1,0 +1,13 @@
+{
+  "name": "soundsphere-root",
+  "version": "1.0.0",
+  "description": "SoundSphere Root Workspace Runner",
+  "scripts": {
+    "tunnel": "npm --prefix \"music 2\" run tunnel",
+    "dev": "npm --prefix \"music 2\" run dev",
+    "build": "npm --prefix \"music 2\" run build",
+    "server": "npm --prefix \"music 2\" run server",
+    "client": "npm --prefix \"music 2\" run client",
+    "test:mobile": "npm --prefix \"music 2\" run test:mobile"
+  }
+}

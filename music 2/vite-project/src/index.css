@@ -1,0 +1,399 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* =========================================================================
+   DESKTOP & TABLET RULES (min-width: 768px)
+   Keeps existing VisionOS fixed container and inner scrolling.
+   Strictly hides all mobile-only app shell elements.
+   ========================================================================= */
+@media (min-width: 768px) {
+  html, body, #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    background-color: #0c0d12;
+    user-select: none;
+  }
+
+  /* Desktop guard: mobile shells and components can NEVER render or take space */
+  #mobile-app-shell,
+  #mobile-app-header,
+  #mobile-bottom-nav,
+  #mobile-mini-player,
+  #mobile-hero,
+  #mobile-search-page,
+  #mobile-fullscreen-player,
+  #mobile-toast-container {
+    display: none !important;
+  }
+}
+
+/* =========================================================================
+   MOBILE RULES (max-width: 767px)
+   Full-width, zero horizontal scroll, natural document scrolling, safe-area
+   ========================================================================= */
+@media (max-width: 767px) {
+  :root {
+    --nav-h: 60px;
+    --mini-h: 64px;
+  }
+
+  html, body {
+    height: auto !important;
+    min-height: 100% !important;
+    min-height: 100svh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background-color: #0c0d12 !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-padding-top: 110px !important;
+    scroll-margin-top: 110px !important;
+  }
+
+  #root {
+    height: auto !important;
+    min-height: 100% !important;
+    min-height: 100svh !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    position: relative !important;
+  }
+
+  /* Mobile guard: desktop shell hidden */
+  #desktop-vision-shell,
+  .desktop-vision-shell {
+    display: none !important;
+  }
+
+  /* No desktop gutters, outer padding, or rounded frame on mobile */
+  .mobile-shell-content {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  /* Full-bleed hero starting at top edge behind transparent header */
+  #mobile-hero {
+    position: relative !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
+    min-height: 100svh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+}
+
+/* Hide scrollbars globally while preserving smooth natural scrolling */
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.scrollbar-none::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.scrollbar-none,
+.custom-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+/* Glassmorphism Styles */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+}
+
+.glass-dock {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.glass-card-hover {
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.glass-card-hover:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Frosted Pill Control Badge */
+.frosted-pill-btn {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.frosted-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-2px);
+}
+
+/* Spatial Ambient Cursor Follower - Optimized with GPU acceleration (zero lag on laptops) */
+.spatial-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 260px;
+  height: 260px;
+  margin-top: -130px;
+  margin-left: -130px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.28;
+  will-change: transform;
+  transform: translate3d(-1000px, -1000px, 0);
+  z-index: 1;
+}
+
+/* Keyframe Animations */
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 12s linear infinite;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes ambientMeshBreath {
+  0%, 100% {
+    transform: scale(1.3) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.42) rotate(4deg);
+    opacity: 0.65;
+  }
+}
+
+.animate-ambient-breath {
+  animation: ambientMeshBreath 14s ease-in-out infinite;
+}
+
+@keyframes artworkFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(0.5deg);
+  }
+}
+
+.animate-artwork-float {
+  animation: artworkFloat 6s ease-in-out infinite;
+}
+
+/* =========================================================================
+   GLASS RETINA & RUNNING COLOR GRADIENT ANIMATIONS
+   Apple VisionOS / Liquid Glass translucent optics with fluid gradient mesh
+   ========================================================================= */
+
+@keyframes runningOrb1 {
+  0% {
+    transform: translate3d(-10%, -10%, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(25%, 15%, 0) scale(1.22) rotate(45deg);
+  }
+  66% {
+    transform: translate3d(-5%, 28%, 0) scale(0.92) rotate(90deg);
+  }
+  100% {
+    transform: translate3d(15%, -8%, 0) scale(1.1) rotate(135deg);
+  }
+}
+
+@keyframes runningOrb2 {
+  0% {
+    transform: translate3d(10%, 10%, 0) scale(1.15) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(-20%, -18%, 0) scale(0.88) rotate(-60deg);
+  }
+  66% {
+    transform: translate3d(18%, -22%, 0) scale(1.28) rotate(-120deg);
+  }
+  100% {
+    transform: translate3d(-15%, 12%, 0) scale(1.05) rotate(-180deg);
+  }
+}
+
+@keyframes runningOrb3 {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(0.92) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-28%, 22%, 0) scale(1.3) rotate(80deg);
+  }
+  100% {
+    transform: translate3d(24%, -16%, 0) scale(1.02) rotate(160deg);
+  }
+}
+
+@keyframes runningOrb4 {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(1) rotate(0deg);
+  }
+  40% {
+    transform: translate3d(22%, -24%, 0) scale(1.2) rotate(-50deg);
+  }
+  80% {
+    transform: translate3d(-18%, 15%, 0) scale(0.88) rotate(-100deg);
+  }
+  100% {
+    transform: translate3d(10%, 20%, 0) scale(1.08) rotate(-150deg);
+  }
+}
+
+@keyframes auroraFlow {
+  0% {
+    transform: rotate(0deg) scale(1.35);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.6);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.35);
+  }
+}
+
+.animate-running-orb-1 {
+  will-change: transform;
+  animation: runningOrb1 20s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.animate-running-orb-2 {
+  will-change: transform;
+  animation: runningOrb2 25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.animate-running-orb-3 {
+  will-change: transform;
+  animation: runningOrb3 28s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.animate-running-orb-4 {
+  will-change: transform;
+  animation: runningOrb4 22s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.animate-aurora-flow {
+  will-change: transform;
+  animation: auroraFlow 32s linear infinite;
+}
+
+/* Glass Retina Material Surface Utility Classes */
+.glass-retina-floating-bar {
+  background: rgba(8, 10, 16, 0.88);
+  backdrop-filter: blur(80px) saturate(200%);
+  -webkit-backdrop-filter: blur(80px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 
+    0 25px 60px rgba(0, 0, 0, 0.92),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.glass-retina-panel {
+  background: rgba(14, 16, 24, 0.58);
+  backdrop-filter: blur(75px) saturate(190%);
+  -webkit-backdrop-filter: blur(75px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 
+    0 30px 80px rgba(0, 0, 0, 0.7),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.glass-retina-card {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 
+    0 20px 40px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+.glass-retina-pill {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.25);
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.glass-retina-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(-1.5px);
+}
+
+/* Reduced Motion: Slow down running color animations gracefully */
+@media (prefers-reduced-motion: reduce) {
+  .animate-running-orb-1,
+  .animate-running-orb-2,
+  .animate-running-orb-3,
+  .animate-running-orb-4,
+  .animate-aurora-flow,
+  .animate-ambient-breath,
+  .animate-artwork-float {
+    animation-duration: 50s !important;
+  }
+}
