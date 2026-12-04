@@ -9,7 +9,7 @@ export const AuthModal: React.FC = () => {
   if (!showAuthModal) return null;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-6 bg-black/80 backdrop-blur-xl animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-6 bg-gradient-to-br from-[#031c13]/92 via-[#050a08]/95 to-black/96 backdrop-blur-xl animate-in fade-in duration-300">
       {/* Backdrop overlay click to close */}
       <div
         className="absolute inset-0 z-0"

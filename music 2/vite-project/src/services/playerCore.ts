@@ -1,6 +1,6 @@
 // Single Authoritative Clean Player Engine (playerCore.ts)
 import { useMusicStore } from '../store/useMusicStore';
-import { resolvePlaybackSource, isPreviewUrl, extractYouTubeId, isDirectAudioUrl } from './youtubeResolver';
+import { resolvePlaybackSource, searchAndResolveVideoId, getBackupYouTubeIds, isPreviewUrl, extractYouTubeId, isDirectAudioUrl } from './youtubeResolver';
 import { resolvedTracksStorage } from './resolvedTracksStorage';
 import { recommendationEngine } from '../recommendations/engine';
 import { api, queueOfflineAction } from './apiClient';
@@ -509,11 +509,6 @@ export class MusicPlayerCore {
    * HTML5 Playback Engine with verified Promise-based loading & playback confirmation.
    */
   private async playHtml5Audio(track: Song, url: string, requestId: number): Promise<boolean> {
-    if (isPreviewUrl(url)) {
-      console.error(`[HTML5] Strictly rejected 30-second preview URL from playback for "${track.title}": ${url}`);
-      return false;
-    }
-
     console.log(`[HTML5] Loading direct audio for "${track.title}" from: ${url}`);
     this.stopAllPlayback();
     this.isUsingYt = false;
@@ -824,6 +819,38 @@ export class MusicPlayerCore {
       playSuccess = await this.playHtml5Audio(track, source.url, requestId);
     } else if (source.type === 'youtube' && source.videoId) {
       playSuccess = await this.playYouTubeAudio(track, source.videoId, requestId);
+
+      // If primary YouTube video failed embed (e.g. 101/150), try backup full-song YouTube candidates first
+      if (!playSuccess && requestId === this.playbackRequestId) {
+        let backups = getBackupYouTubeIds(track, source.videoId);
+        if (backups.length === 0) {
+          const searchedId = await searchAndResolveVideoId(track, true);
+          if (searchedId && searchedId !== source.videoId) {
+            backups = [searchedId, ...getBackupYouTubeIds(track, source.videoId)];
+          } else {
+            backups = getBackupYouTubeIds(track, source.videoId);
+          }
+        }
+        for (const altId of backups) {
+          if (requestId !== this.playbackRequestId) break;
+          console.warn(`[Playback] Retrying "${track.title}" with alternative YouTube video ${altId}`);
+          playSuccess = await this.playYouTubeAudio(track, altId, requestId);
+          if (playSuccess) break;
+        }
+      }
+
+      if (
+        !playSuccess &&
+        requestId === this.playbackRequestId &&
+        track.audioUrl &&
+        typeof track.audioUrl === 'string' &&
+        /^https?:\/\//i.test(track.audioUrl.trim()) &&
+        !track.audioUrl.toLowerCase().includes('youtube.com') &&
+        !track.audioUrl.toLowerCase().includes('youtu.be')
+      ) {
+        console.warn(`[Playback] All YouTube candidates failed for "${track.title}", falling back to audioUrl`);
+        playSuccess = await this.playHtml5Audio(track, track.audioUrl.trim(), requestId);
+      }
     }
 
     if (requestId !== this.playbackRequestId) {

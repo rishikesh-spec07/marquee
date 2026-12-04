@@ -109,7 +109,7 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<void> =>
         cleanUsername,
         cleanDisplayName,
         passwordHash,
-        avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+        avatarUrl || '',
       ]
     );
 
@@ -149,7 +149,7 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<void> =>
         email: cleanEmail,
         username: cleanUsername,
         displayName: cleanDisplayName,
-        avatarUrl: avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+        avatarUrl: avatarUrl || '',
       },
     });
   } catch (err: any) {

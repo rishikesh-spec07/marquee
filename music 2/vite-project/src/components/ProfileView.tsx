@@ -16,7 +16,8 @@ import {
   Settings,
   ArrowLeft,
   Search,
-  ListPlus
+  ListPlus,
+  LogOut
 } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
 import { enrichPlaylistTrack } from '../services/youtubeResolver';
@@ -43,15 +44,27 @@ export const ProfileView: React.FC = () => {
     showToast,
     appSettings,
     playPlaylist,
-    openPlaylistView
+    openPlaylistView,
+    logout,
+    totalListeningSeconds,
+    tracksPlayedCount
   } = useMusicStore();
+
+  const formatListeningTime = (secs: number): string => {
+    const totalMins = Math.floor(secs / 60);
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (hrs > 0) return `${hrs}h ${mins}m`;
+    if (totalMins > 0) return `${totalMins}m`;
+    const remSecs = Math.floor(secs);
+    return remSecs > 0 ? `${remSecs}s` : '0m';
+  };
 
   // Profile Edit Mode State
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(userProfile.name);
   const [editBio, setEditBio] = useState(userProfile.bio || userProfile.tagline || '');
   const [editLocation, setEditLocation] = useState(userProfile.location || 'Los Angeles, CA');
-  const [editListeners, setEditListeners] = useState(userProfile.monthlyListeners || '62,140');
   const [genresList, setGenresList] = useState<string[]>(
     userProfile.genres && userProfile.genres.length > 0
       ? userProfile.genres
@@ -60,7 +73,9 @@ export const ProfileView: React.FC = () => {
   const [newGenreInput, setNewGenreInput] = useState('');
   const [isFollowing, setIsFollowing] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(userProfile.avatarUrl);
-  const artistColor = appSettings?.artistThemeColor || '#1DB954';
+  const artistColor = !appSettings?.artistThemeColor || appSettings.artistThemeColor.toUpperCase() === '#1DB954'
+    ? '#0F969C'
+    : appSettings.artistThemeColor;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -94,7 +109,6 @@ export const ProfileView: React.FC = () => {
       bio: editBio.trim(),
       tagline: editBio.trim(),
       location: editLocation.trim(),
-      monthlyListeners: editListeners.trim(),
       genres: genresList,
       avatarUrl
     });
@@ -106,7 +120,6 @@ export const ProfileView: React.FC = () => {
     setEditName(userProfile.name);
     setEditBio(userProfile.bio || userProfile.tagline || '');
     setEditLocation(userProfile.location || 'Los Angeles, CA');
-    setEditListeners(userProfile.monthlyListeners || '62,140');
     setGenresList(userProfile.genres || ['Synth-pop', 'Dream pop', 'Downtempo', 'Chillwave']);
     setAvatarUrl(userProfile.avatarUrl);
     setIsEditing(false);
@@ -135,12 +148,13 @@ export const ProfileView: React.FC = () => {
     setGenresList(genresList.filter((g) => g !== genreToRemove));
   };
 
-  // UNAUTHENTICATED PROFILE -> CENTERED AUTH CARD
+  // UNAUTHENTICATED PROFILE -> CENTERED AUTH CARD WITH GREEN & BLACK GRADIENT
   if (!isAuthenticated) {
     return (
-      <div className="flex-1 flex items-center justify-center pt-8 p-4 md:p-8 relative overflow-hidden select-none animate-in fade-in duration-300 w-full max-w-full">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-gradient-to-tr from-[#FF5D36]/20 via-purple-600/15 to-amber-500/10 rounded-full blur-[120px] pointer-events-none" />
-        <AuthCard initialMode="signup" />
+      <div className="flex-1 flex items-center justify-center pt-8 p-4 md:p-8 relative overflow-hidden select-none animate-in fade-in duration-300 w-full max-w-full min-h-full bg-gradient-to-br from-[#042418] via-[#060d0a] to-[#030406]">
+        <div className="absolute -top-24 -left-24 w-[460px] h-[460px] bg-emerald-500/20 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute -bottom-24 -right-24 w-[460px] h-[460px] bg-[#0EEBAA]/15 rounded-full blur-[130px] pointer-events-none" />
+        <AuthCard initialMode="signin" />
       </div>
     );
   }
@@ -149,38 +163,39 @@ export const ProfileView: React.FC = () => {
 
   // AUTHENTICATED PROFILE VIEW
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden pt-4 md:pt-6 px-0 sm:px-4 md:px-6 flex flex-col space-y-6 md:space-y-8 custom-scrollbar pb-32 select-none animate-in fade-in duration-300 relative text-white max-w-5xl mx-auto w-full touch-pan-y overscroll-x-none">
+    <div className="flex-1 w-full h-full overflow-y-auto overflow-x-hidden custom-scrollbar select-none animate-in fade-in duration-300 text-white touch-pan-y overscroll-x-none">
+      <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 md:px-8 pt-4 md:pt-6 pb-32 space-y-6 md:space-y-8">
       {/* Hidden File Input for Avatar Upload */}
       <input type="file" ref={fileInputRef} onChange={handlePhotoUpload} accept="image/*" className="hidden" />
 
       {/* TOP HEADER BAR WITH EDIT PROFILE & SETTINGS BUTTON */}
-      <div className="flex items-center justify-between pt-1 pb-1 w-full gap-2 min-w-0">
-        <div className="flex items-center gap-2 sm:gap-4 shrink min-w-0">
-          <div className="flex items-center gap-2 shrink min-w-0">
+      <div className="flex items-center justify-between pt-1 pb-2 w-full gap-3 min-w-0">
+        <div className="flex items-center gap-3 sm:gap-4 shrink min-w-0">
+          <div className="flex items-center gap-2.5 shrink min-w-0">
             <button
               onClick={() => setActiveView('home')}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition cursor-pointer shadow-sm shrink-0"
+              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/80 hover:text-white transition cursor-pointer shadow-sm shrink-0 flex items-center justify-center"
               title="Back to Home"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <div className="w-6 h-6 rounded-full text-black flex items-center justify-center shadow-md shrink-0" style={{ backgroundColor: artistColor }}>
-              <Play className="w-3 h-3 fill-black ml-0.5" />
+            <div className="w-7 h-7 rounded-full text-black flex items-center justify-center shadow-md shrink-0" style={{ backgroundColor: artistColor }}>
+              <Play className="w-3.5 h-3.5 fill-black ml-0.5" />
             </div>
-            <span className="font-bold text-base sm:text-lg tracking-tight text-white font-sans cursor-pointer hover:opacity-90 transition truncate" onClick={() => setActiveView('home')}>Wavelength</span>
+            <span className="font-bold text-base sm:text-lg tracking-tight text-white font-sans cursor-pointer hover:opacity-90 transition truncate" onClick={() => setActiveView('home')}>MARQUEE</span>
           </div>
           
           {/* Custom Tabs */}
-          <div className="hidden md:flex items-center bg-white/5 border border-white/10 rounded-full p-1 ml-4">
+          <div className="hidden md:flex items-center bg-white/[0.06] border border-white/15 rounded-full p-1 ml-2 backdrop-blur-md">
             <button
               onClick={() => setActiveTab('overview')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${activeTab === 'overview' ? 'bg-white/20 text-white shadow-md' : 'text-white/50 hover:text-white'}`}
+              className={`px-4 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${activeTab === 'overview' ? 'bg-white/20 text-white shadow-md' : 'text-white/55 hover:text-white'}`}
             >
               Overview
             </button>
             <button
               onClick={() => setActiveTab('create-playlist')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'create-playlist' ? 'bg-white/20 text-white shadow-md' : 'text-white/50 hover:text-white'}`}
+              className={`px-4 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${activeTab === 'create-playlist' ? 'bg-white/20 text-white shadow-md' : 'text-white/55 hover:text-white'}`}
             >
               <Plus className="w-3.5 h-3.5" /> Create Playlist
             </button>
@@ -191,7 +206,7 @@ export const ProfileView: React.FC = () => {
           <button
             onClick={() => setActiveView('settings')}
             className="p-2 sm:px-3.5 sm:py-1.5 rounded-full border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition flex items-center gap-1.5 shadow-md shrink-0"
-            title="Open Spotify Artist Settings & Theme"
+            title="Open Settings"
           >
             <Settings className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Settings</span>
@@ -200,7 +215,7 @@ export const ProfileView: React.FC = () => {
           {activeTab === 'overview' && (
             <button
               onClick={() => setIsEditing(!isEditing)}
-              className={`px-3 py-1.5 sm:px-4 sm:py-1.5 rounded-full border text-xs font-semibold transition flex items-center gap-1.5 shadow-md shrink-0 ${
+              className={`px-3 py-1.5 sm:px-4 sm:py-1.5 rounded-full border text-xs font-semibold transition flex items-center gap-1.5 shadow-md shrink-0 cursor-pointer ${
                 isEditing ? 'text-black border-transparent shadow-md' : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
               }`}
               style={{ backgroundColor: isEditing ? artistColor : undefined }}
@@ -209,6 +224,18 @@ export const ProfileView: React.FC = () => {
               <span>{isEditing ? 'Done' : 'Edit profile'}</span>
             </button>
           )}
+
+          <button
+            onClick={() => {
+              logout();
+              showToast('Logged out successfully', 'info');
+            }}
+            className="p-2 sm:px-3.5 sm:py-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-semibold text-rose-300 hover:text-rose-200 transition flex items-center gap-1.5 shadow-md shrink-0 cursor-pointer"
+            title="Log out of your account"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Log out</span>
+          </button>
         </div>
       </div>
 
@@ -486,22 +513,25 @@ export const ProfileView: React.FC = () => {
       {activeTab === 'overview' && (
         <>
           {/* HERO ARTIST PROFILE SECTION */}
-          <div className="relative pt-2 pb-2 overflow-hidden rounded-3xl">
-            <div className="absolute top-0 left-0 w-72 sm:w-96 h-72 sm:h-96 rounded-full blur-[80px] pointer-events-none opacity-20" style={{ backgroundColor: artistColor }} />
+          <div className="relative p-6 md:p-8 overflow-hidden rounded-3xl glass-retina-card border border-[#0F969C]/25 bg-gradient-to-br from-[#0F969C]/20 via-[#0a1b1d]/80 to-[#0c0d12]/90 shrink-0">
+            <div className="absolute -top-16 -left-16 w-80 h-80 rounded-full blur-[90px] pointer-events-none opacity-40" style={{ backgroundColor: artistColor }} />
+            <div className="absolute -bottom-20 right-0 w-72 h-72 rounded-full bg-[#0F969C]/20 blur-[90px] pointer-events-none" />
 
-            <div className="flex flex-col md:flex-row items-center md:items-start gap-6 md:gap-8 relative z-10">
+            <div className="flex flex-col md:flex-row items-center md:items-center gap-6 md:gap-8 relative z-10">
               <div className="relative shrink-0">
                 <div
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-32 h-32 md:w-36 md:h-36 rounded-full ring-2 ring-white/20 shadow-xl overflow-hidden relative group cursor-pointer bg-gradient-to-tr from-[#313A49] via-[#485669] to-[#8C9AA8] flex items-center justify-center"
+                  className="w-28 h-28 md:w-36 md:h-36 rounded-full ring-2 ring-white/25 shadow-2xl overflow-hidden relative group cursor-pointer bg-gradient-to-tr from-[#313A49] via-[#485669] to-[#8C9AA8] flex items-center justify-center"
                   title="Click to change profile picture"
                 >
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt={userProfile.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                  {userProfile.avatarUrl ? (
+                    <img src={userProfile.avatarUrl} alt={userProfile.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
                   ) : (
-                    <span className="text-4xl font-extrabold text-slate-900 tracking-wider font-sans">
-                      {userProfile.name.split(' ').map((n) => n[0]).join('').toUpperCase() || 'NR'}
-                    </span>
+                    <div className="flex flex-col items-center justify-center text-white/80">
+                      <span className="text-3xl md:text-4xl font-extrabold tracking-wider font-sans">
+                        {userProfile.name.split(' ').map((n) => n[0]).join('').toUpperCase() || 'U'}
+                      </span>
+                    </div>
                   )}
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition duration-200">
                     <Camera className="w-6 h-6 text-white mb-1" />
@@ -510,35 +540,32 @@ export const ProfileView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col items-center md:items-start text-center md:text-left space-y-2.5">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-black font-bold text-[11px] shadow-sm" style={{ backgroundColor: artistColor }}>
-                  <Check className="w-3 h-3 stroke-[3]" />
-                  <span>Verified Artist</span>
-                </div>
-
+              <div className="flex-1 flex flex-col items-center md:items-start text-center md:text-left space-y-2.5 min-w-0">
                 {isEditing ? (
                   <div className="w-full max-w-md space-y-2">
-                    <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className="text-2xl font-black text-white bg-black/50 border border-white/20 rounded-xl px-3 py-1.5 w-full focus:outline-none focus:border-white/50" placeholder="Artist / Display Name" />
+                    <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className="text-2xl font-black text-white bg-black/50 border border-white/20 rounded-xl px-3 py-1.5 w-full focus:outline-none focus:border-white/50" placeholder="Display Name" />
                     <div className="flex gap-2">
-                      <input type="text" value={editListeners} onChange={(e) => setEditListeners(e.target.value)} className="text-xs text-white/80 bg-black/50 border border-white/20 rounded-xl px-3 py-1 flex-1 focus:outline-none focus:border-white/50" placeholder="Monthly listeners (e.g. 62,140)" />
                       <input type="text" value={editLocation} onChange={(e) => setEditLocation(e.target.value)} className="text-xs text-white/80 bg-black/50 border border-white/20 rounded-xl px-3 py-1 flex-1 focus:outline-none focus:border-white/50" placeholder="Location (e.g. Los Angeles, CA)" />
                     </div>
                     <textarea value={editBio} onChange={(e) => setEditBio(e.target.value)} rows={2} className="text-xs text-white/80 bg-black/50 border border-white/20 rounded-xl p-2.5 w-full focus:outline-none focus:border-white/50 resize-none" placeholder="Bio tagline..." />
                   </div>
                 ) : (
                   <>
-                    <h1 className="text-3xl md:text-5xl font-black text-white tracking-tight leading-none font-sans">{userProfile.name}</h1>
-                    <p className="text-sm font-semibold text-white/50 mb-1">{userProfile.username}</p>
-                    <p className="text-xs text-white/70 font-medium tracking-wide"><span className="font-bold text-white">{userProfile.monthlyListeners || '62,140'}</span> monthly listeners · {userProfile.location || 'Los Angeles, CA'}</p>
-                    <p className="text-xs text-white/60 max-w-xl leading-relaxed mt-1">{userProfile.bio || userProfile.tagline || 'Synth-pop producer & vocalist — night-drive sound.'}</p>
+                    <h1 className="text-3xl md:text-5xl font-black text-white tracking-tight leading-tight font-sans">{userProfile.name}</h1>
+                    <p className="text-sm font-semibold text-white/55">{userProfile.username}</p>
+                    <p className="text-xs text-white/75 font-medium tracking-wide">
+                      <span className="font-bold text-white">{formatListeningTime(totalListeningSeconds)}</span> listened ·{' '}
+                      <span className="font-bold text-white">{tracksPlayedCount}</span> {tracksPlayedCount === 1 ? 'track' : 'tracks'} played · {userProfile.location || 'Global'}
+                    </p>
+                    <p className="text-xs text-white/65 max-w-xl leading-relaxed">{userProfile.bio || userProfile.tagline || 'Synth-pop producer & vocalist — night-drive sound.'}</p>
                   </>
                 )}
 
-                <div className="flex items-center gap-3 pt-2">
-                  <button onClick={() => { setIsFollowing(!isFollowing); showToast(isFollowing ? 'Unfollowed artist' : 'Following artist', 'check'); }} className={`px-6 py-2 rounded-full text-xs font-semibold transition border ${isFollowing ? 'bg-white/20 border-white/30 text-white' : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'}`}>
+                <div className="flex items-center gap-3 pt-1.5">
+                  <button onClick={() => { setIsFollowing(!isFollowing); showToast(isFollowing ? 'Unfollowed artist' : 'Following artist', 'check'); }} className={`px-6 py-2 rounded-full text-xs font-semibold transition border cursor-pointer ${isFollowing ? 'bg-white/20 border-white/30 text-white' : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'}`}>
                     {isFollowing ? 'Following' : 'Follow'}
                   </button>
-                  <button onClick={() => showToast('Profile link copied to clipboard', 'check')} className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition" title="More Options">
+                  <button onClick={() => showToast('Profile link copied to clipboard', 'check')} className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition cursor-pointer" title="More Options">
                     <MoreHorizontal className="w-4 h-4" />
                   </button>
                 </div>
@@ -574,12 +601,12 @@ export const ProfileView: React.FC = () => {
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       ) : (
-                        <Music className="w-10 h-10 text-white/30 group-hover:text-emerald-400/60 transition-colors" />
+                        <Music className="w-10 h-10 text-white/30 group-hover:text-[#0F969C] transition-colors" />
                       )}
 
                       <div className="absolute inset-0 bg-black/30 group-hover:bg-black/50 transition-colors duration-300" />
 
-                      {/* Hover Overlay with Green Spotify Play Button */}
+                      {/* Hover Overlay with #0F969C Play Button */}
                       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-3">
                         <button
                           onClick={(e) => {
@@ -591,7 +618,7 @@ export const ProfileView: React.FC = () => {
                               openPlaylistView(playlist.id);
                             }
                           }}
-                          className="w-12 h-12 rounded-full bg-[#1DB954] hover:bg-[#1ed760] hover:scale-110 text-black flex items-center justify-center shadow-2xl transition-all transform translate-y-1 group-hover:translate-y-0"
+                          className="w-12 h-12 rounded-full bg-[#0F969C] hover:bg-[#14b2b9] hover:scale-110 text-black flex items-center justify-center shadow-2xl transition-all transform translate-y-1 group-hover:translate-y-0"
                           title="Play Playlist"
                         >
                           <Play className="w-5 h-5 ml-0.5 fill-black text-black" />
@@ -599,7 +626,7 @@ export const ProfileView: React.FC = () => {
                       </div>
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-white truncate group-hover:text-emerald-400 transition-colors">
+                      <h4 className="text-xs font-bold text-white truncate group-hover:text-[#0F969C] transition-colors">
                         {playlist.name}
                       </h4>
                       <p className="text-[11px] text-white/50">
@@ -612,13 +639,13 @@ export const ProfileView: React.FC = () => {
 
               <div
                 onClick={() => setActiveTab('create-playlist')}
-                className="w-full aspect-square rounded-2xl border border-dashed border-white/20 hover:border-emerald-500/60 bg-white/[0.02] hover:bg-emerald-500/[0.04] cursor-pointer transition-all flex flex-col items-center justify-center text-white/50 hover:text-white space-y-2 group"
+                className="w-full aspect-square rounded-2xl border border-dashed border-white/20 hover:border-[#0F969C]/70 bg-white/[0.02] hover:bg-[#0F969C]/[0.06] cursor-pointer transition-all flex flex-col items-center justify-center text-white/50 hover:text-white space-y-2 group"
                 title="Create New Playlist"
               >
-                <div className="w-10 h-10 rounded-full border border-dashed border-white/30 group-hover:border-emerald-400 group-hover:scale-110 flex items-center justify-center transition-all bg-white/[0.02]">
-                  <Plus className="w-5 h-5 text-white/60 group-hover:text-emerald-400 transition-colors" />
+                <div className="w-10 h-10 rounded-full border border-dashed border-white/30 group-hover:border-[#0F969C] group-hover:scale-110 flex items-center justify-center transition-all bg-white/[0.02]">
+                  <Plus className="w-5 h-5 text-white/60 group-hover:text-[#0F969C] transition-colors" />
                 </div>
-                <span className="text-xs font-semibold group-hover:text-emerald-400 transition-colors">New Playlist</span>
+                <span className="text-xs font-semibold group-hover:text-[#0F969C] transition-colors">New Playlist</span>
               </div>
             </div>
           </div>
@@ -660,10 +687,12 @@ export const ProfileView: React.FC = () => {
           </div>
 
           <div className="text-center pt-8 pb-2">
-            <p className="text-[10px] font-mono tracking-widest text-white/30 uppercase">WAVELENGTH · ARTIST PROFILE #NR-0091</p>
+            <p className="text-[10px] font-mono tracking-widest text-white/30 uppercase">MARQUEE · ARTIST PROFILE #NR-0091</p>
           </div>
         </>
       )}
+
+      </div>
 
       {/* FIXED EDIT PROFILE BOTTOM BAR */}
       {isEditing && activeTab === 'overview' && (

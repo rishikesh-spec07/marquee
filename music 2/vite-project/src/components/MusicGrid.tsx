@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Search, Grid, Disc, Mic, Play, Heart, Activity, Layout, Loader2, ChevronDown, ArrowRight, TrendingUp, Plus, ListPlus, Sparkles, ChevronRight } from 'lucide-react';
+import { Search, Grid, Disc, Play, Pause, Heart, Layout, Loader2, ChevronDown, ChevronLeft, ArrowRight, TrendingUp, Plus, ListPlus, Sparkles, ChevronRight, Home, ListMusic, SkipBack, SkipForward, Maximize2, Minimize2 } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
 import { searchTracks, getTrackFallbackArtwork } from '../services/musicService';
-import { CoverFlow } from './CoverFlow';
-import { LyricsEngine } from './LyricsEngine';
-import { VisualizerCanvas } from './VisualizerCanvas';
 import { QuickAccessGrid } from './QuickAccessGrid';
 import { playerCore } from '../services/playerCore';
 import { resolvedTracksStorage } from '../services/resolvedTracksStorage';
+import { enrichPlaylistTrack } from '../services/youtubeResolver';
 import type { Song } from '../types';
 
 export const MusicGrid: React.FC = () => {
@@ -20,8 +18,6 @@ export const MusicGrid: React.FC = () => {
     toggleSongFavorite,
     searchQuery,
     setSearchQuery,
-    visualizerMode,
-    setVisualizerMode,
     setCurrentTime,
     setActiveView,
     openSearchModal,
@@ -29,11 +25,77 @@ export const MusicGrid: React.FC = () => {
     setActiveSubTab,
     userProfile,
     openAddToPlaylistModal,
-    showToast
+    showToast,
+    playlists,
+    playPlaylist,
+    isPlayingAudio,
+    togglePlay,
+    currentTime,
+    duration
   } = useMusicStore();
 
   const [searchResults, setSearchResults] = useState<Song[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [selected3DPlaylistId, setSelected3DPlaylistId] = useState<string>('');
+  const [focused3DIndex, setFocused3DIndex] = useState<number>(0);
+  const [is3DFullScreen, setIs3DFullScreen] = useState<boolean>(false);
+  const [hydratedCovers, setHydratedCovers] = useState<Record<string, { albumArt: string; audioUrl?: string }>>({});
+  const stage3DRef = useRef<HTMLDivElement>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const mouseStartXRef = useRef<number | null>(null);
+  const wheelLockRef = useRef<number>(0);
+  const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsNarrowScreen(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIs3DFullScreen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && is3DFullScreen) {
+        setIs3DFullScreen(false);
+      } else if (is3DFullScreen && activeSubTab === 'split') {
+        if (e.key === 'ArrowLeft') {
+          setFocused3DIndex((prev) => (prev - 1 + Math.max(playlist3DSongs.length, 1)) % Math.max(playlist3DSongs.length, 1));
+        } else if (e.key === 'ArrowRight') {
+          setFocused3DIndex((prev) => (prev + 1) % Math.max(playlist3DSongs.length, 1));
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [is3DFullScreen, activeSubTab]);
+
+  const toggle3DFullScreen = async () => {
+    if (!is3DFullScreen) {
+      setIs3DFullScreen(true);
+      try {
+        if (stage3DRef.current?.requestFullscreen) {
+          await stage3DRef.current.requestFullscreen();
+        }
+      } catch {}
+    } else {
+      setIs3DFullScreen(false);
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+      } catch {}
+    }
+  };
   const catalogRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -110,11 +172,136 @@ export const MusicGrid: React.FC = () => {
     filteredSongs = [...localMatches, ...uniqueApiResults];
   }
 
+  // 3D Playlist Stage data (uses selected user playlist, or falls back to Made For You if playlists are empty)
+  const active3DPlaylist = useMemo(() => {
+    if (!playlists || playlists.length === 0) return null;
+    if (selected3DPlaylistId) {
+      const found = playlists.find((p) => p.id === selected3DPlaylistId);
+      if (found) return found;
+    }
+    return playlists.find((p) => p.songs.length > 0) || playlists[0];
+  }, [playlists, selected3DPlaylistId]);
+
+  const playlist3DSongs = useMemo(() => {
+    if (active3DPlaylist && active3DPlaylist.songs.length > 0) {
+      return active3DPlaylist.songs.map((item) => {
+        const enriched = enrichPlaylistTrack(item, songsCatalog);
+        const key = `${enriched.title}::${enriched.artist}`.toLowerCase().trim();
+        const hydrated = hydratedCovers[key];
+        const hasRealArt =
+          enriched.albumArt &&
+          !enriched.albumArt.includes('images.unsplash.com/photo-1511671782779') &&
+          !enriched.albumArt.startsWith('data:image/svg+xml');
+        return {
+          ...enriched,
+          albumArt: hasRealArt ? enriched.albumArt : hydrated?.albumArt || enriched.albumArt,
+          audioUrl: enriched.audioUrl || hydrated?.audioUrl || ''
+        };
+      });
+    }
+    return [];
+  }, [active3DPlaylist, songsCatalog, hydratedCovers]);
+
+  useEffect(() => {
+    if (activeSubTab !== 'split' || playlist3DSongs.length === 0) return;
+    let cancelled = false;
+    const missing = playlist3DSongs.filter((s) => {
+      const key = `${s.title}::${s.artist}`.toLowerCase().trim();
+      if (hydratedCovers[key]) return false;
+      const art = s.albumArt || '';
+      return !art || art.includes('images.unsplash.com/photo-1511671782779') || art.startsWith('data:image/svg+xml');
+    });
+    if (missing.length === 0) return;
+
+    (async () => {
+      for (const s of missing) {
+        if (cancelled) break;
+        const key = `${s.title}::${s.artist}`.toLowerCase().trim();
+        try {
+          const term = `${s.title} ${s.artist}`.trim();
+          const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=3`);
+          if (res.ok) {
+            const data = await res.json();
+            const first = Array.isArray(data?.results) ? data.results.find((r: any) => r.artworkUrl100) : null;
+            if (first?.artworkUrl100 && !cancelled) {
+              const coverUrl = String(first.artworkUrl100).replace('100x100bb', '600x600bb');
+              setHydratedCovers((prev) => ({
+                ...prev,
+                [key]: { albumArt: coverUrl, audioUrl: first.previewUrl || '' }
+              }));
+              continue;
+            }
+          }
+          const results = await searchTracks(term);
+          const normTitle = s.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const best = results.find((r) => {
+            const rt = (r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            return r.albumArt && normTitle && (rt.includes(normTitle) || normTitle.includes(rt));
+          });
+          if (best && !cancelled) {
+            setHydratedCovers((prev) => ({
+              ...prev,
+              [key]: { albumArt: best.albumArt, audioUrl: best.audioUrl }
+            }));
+          }
+        } catch {}
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSubTab, playlist3DSongs]);
+
+  useEffect(() => {
+    if (focused3DIndex >= playlist3DSongs.length) {
+      setFocused3DIndex(0);
+    }
+  }, [playlist3DSongs.length, focused3DIndex]);
+
+  // Sync 3D cover focus when the user changes the song from the playbar
+  useEffect(() => {
+    if (activeSubTab !== 'split' || !activeTrack || playlist3DSongs.length === 0) return;
+    const activeId = (activeTrack.canonicalTrackId || activeTrack.id || '').toLowerCase();
+    const activeTitle = (activeTrack.title || '').toLowerCase().trim();
+    const matchIdx = playlist3DSongs.findIndex((s) => {
+      const sId = (s.canonicalTrackId || s.id || '').toLowerCase();
+      return (activeId && sId === activeId) || (activeTitle && (s.title || '').toLowerCase().trim() === activeTitle);
+    });
+    if (matchIdx >= 0 && matchIdx !== focused3DIndex) {
+      setFocused3DIndex(matchIdx);
+    }
+  }, [activeSubTab, activeTrack?.id, activeTrack?.canonicalTrackId, activeTrack?.title, playlist3DSongs]);
+
   const handlePlayCard = (song: Song) => {
     playSong(song);
   };
 
-  const activePreview = activeTrack || (filteredSongs.length > 0 ? filteredSongs[0] : null);
+  // Home hero cover: always show the user's most played song (deterministic, never random on reload)
+  const heroBannerSong = useMemo(() => {
+    try {
+      const rawCounts = localStorage.getItem('marquee_song_play_counts_v1');
+      if (rawCounts) {
+        const countsMap: Record<string, { count: number; seconds: number; song: Song }> = JSON.parse(rawCounts);
+        const entries = Object.values(countsMap).filter((e) => e && e.song && (e.count > 0 || e.seconds > 0));
+        if (entries.length > 0) {
+          entries.sort((a, b) => (b.count - a.count) || (b.seconds - a.seconds));
+          return entries[0].song;
+        }
+      }
+      const rawRecent = localStorage.getItem('recently_played');
+      if (rawRecent) {
+        const recent: Song[] = JSON.parse(rawRecent);
+        if (Array.isArray(recent) && recent.length > 0 && recent[0]?.title) {
+          return recent[0];
+        }
+      }
+    } catch {}
+
+    return filteredSongs[0] || null;
+  }, [filteredSongs, activeTrack?.id]);
+
+  const activePreview = heroBannerSong || activeTrack || null;
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const scrollTop = e.currentTarget.scrollTop;
@@ -209,8 +396,10 @@ export const MusicGrid: React.FC = () => {
       {/* Grid section */}
       <section
         ref={catalogRef}
-        className={`px-6 md:px-8 py-8 relative z-10 bg-[#0c0d12]/80 backdrop-blur-md ${
-          searchQuery.trim() ? 'pt-24' : ''
+        className={`relative z-10 ${
+          activeSubTab === 'split'
+            ? 'p-0 min-h-full h-full flex flex-col bg-transparent'
+            : `px-6 md:px-8 py-8 bg-[#0c0d12]/80 backdrop-blur-md ${searchQuery.trim() ? 'pt-24' : ''}`
         }`}
       >
         {/* Good Day, 6 Quick-Access Tiles & Shelves (Only when browsing normally without search) */}
@@ -380,8 +569,9 @@ export const MusicGrid: React.FC = () => {
           </div>
         )}
 
-        {/* Top Main Header */}
-        <div className="flex items-center justify-between flex-wrap gap-2 mb-5">
+        {/* Top Main Header (hidden inside 3D Playlist view) */}
+        {activeSubTab !== 'split' && (
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-5">
           {searchQuery.trim() ? (
             <div>
               <div className="flex items-center gap-2">
@@ -422,78 +612,405 @@ export const MusicGrid: React.FC = () => {
             </button>
             <button
               onClick={() => setActiveSubTab('split')}
-              className={`px-3 py-1 rounded-full transition flex items-center gap-1 font-bold ${
-                activeSubTab === 'split'
-                  ? 'bg-white/25 text-white shadow-md border border-white/20'
-                  : 'hover:text-white hover:bg-white/10'
-              }`}
+              className="px-3 py-1 rounded-full transition flex items-center gap-1 font-bold hover:text-white hover:bg-white/10"
             >
-              <Layout className="w-3.5 h-3.5 text-emerald-400" /> Split 3D View
-            </button>
-            <button
-              onClick={() => setActiveSubTab('lyrics')}
-              className={`px-3 py-1 rounded-full transition flex items-center gap-1 font-bold ${
-                activeSubTab === 'lyrics'
-                  ? 'bg-white/25 text-white shadow-md border border-white/20'
-                  : 'hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5 text-indigo-400" /> Live Lyrics
+              <Layout className="w-3.5 h-3.5 text-slate-300" /> 3D Playlist
             </button>
           </div>
         </div>
+        )}
 
-        {/* Sub-Views: Grid Cards vs Split 3D View vs Live Lyrics */}
+        {/* Sub-Views: Grid Cards vs Full-Screen 3D Playlist */}
         {activeSubTab === 'split' ? (
-          /* 2-Column Split Cards View */
-          <div className="grid grid-cols-12 gap-5 flex-1 overflow-hidden">
-            {/* Left Column: 3D CoverFlow & Spectrum Visualizer */}
-            <div className="col-span-12 lg:col-span-8 flex flex-col gap-5 overflow-hidden">
-              <CoverFlow />
+          /* 3D Playlist Song List (no extra inner border in normal view) */
+          <div
+            ref={stage3DRef}
+            className={`${
+              is3DFullScreen
+                ? 'fixed inset-0 z-[200] w-screen h-[100dvh] rounded-none border-none p-5 md:p-10 bg-gradient-to-br from-[#2a2e36] via-[#13151a] to-[#060709]'
+                : 'flex-1 min-h-screen md:min-h-full h-full w-full px-4 pt-6 md:p-8 pb-36 md:pb-24 bg-transparent'
+            } flex flex-col justify-between gap-4 overflow-hidden relative`}
+          >
+            {/* Ambient single-line light moving around screen corners in Full Screen */}
+            {is3DFullScreen && <div className="fullscreen-ambient-border-light" />}
 
-              <div className="flex-1 bg-white/10 border border-white/15 rounded-3xl p-4 flex flex-col justify-between overflow-hidden relative">
-                <div className="flex items-center justify-between z-10 mb-2">
-                  <span className="text-xs font-bold flex items-center gap-1.5 text-white">
-                    <Activity className="w-4 h-4 text-emerald-400" /> Web Audio Spectrum Visualizer
-                  </span>
-                  <div className="flex gap-1.5">
-                    {(['bars', 'circular', 'particles'] as const).map((mode) => (
+            {/* Lightweight Dynamic Cover Color Gradient Background (zero GPU blur tearing) */}
+            {playlist3DSongs[focused3DIndex] && (
+              <div
+                className="absolute inset-0 pointer-events-none z-0 transition-all duration-700"
+                style={{
+                  background: `radial-gradient(circle at 50% 32%, ${
+                    playlist3DSongs[focused3DIndex].themeColor || '#64748b'
+                  }55 0%, rgba(19, 21, 26, 0.92) 60%, #060709 100%)`
+                }}
+              />
+            )}
+
+            {/* Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 z-20">
+              {!is3DFullScreen ? (
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-extrabold tracking-wider uppercase text-slate-200">
+                    <ListMusic className="w-3.5 h-3.5 text-slate-300" />
+                    <span>{active3DPlaylist ? active3DPlaylist.name : 'My Playlist'}</span>
+                    <span className="text-white/45 font-semibold">({playlist3DSongs.length})</span>
+                  </div>
+
+                  {playlists.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {playlists.map((pl) => (
+                        <button
+                          key={pl.id}
+                          onClick={() => {
+                            setSelected3DPlaylistId(pl.id);
+                            setFocused3DIndex(0);
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+                            active3DPlaylist?.id === pl.id
+                              ? 'bg-gradient-to-r from-zinc-200 to-slate-400 text-black font-bold shadow'
+                              : 'bg-white/5 hover:bg-white/15 text-white/70 border border-white/10'
+                          }`}
+                        >
+                          {pl.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={toggle3DFullScreen}
+                  className="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-xs flex items-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition cursor-pointer backdrop-blur-md"
+                  title={is3DFullScreen ? 'Exit Full Screen' : 'Full Screen 3D View'}
+                >
+                  {is3DFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  {is3DFullScreen ? 'Exit Full Screen' : 'Full Screen'}
+                </button>
+              </div>
+            </div>
+
+            {playlist3DSongs.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-12 px-4 gap-4">
+                <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/15 flex items-center justify-center">
+                  <ListMusic className="w-8 h-8 text-slate-300/70" />
+                </div>
+                <div className="space-y-1 max-w-sm">
+                  <h3 className="text-base font-bold text-white">Your Playlist is Empty</h3>
+                  <p className="text-xs text-white/55">
+                    Add songs to your playlist first to view and play them here in 3D.
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setActiveSubTab('grid');
+                    setActiveView('home');
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-gradient-to-r from-zinc-100 via-slate-300 to-zinc-400 text-black font-extrabold text-xs flex items-center gap-2 shadow-lg hover:scale-105 transition cursor-pointer"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  Browse Home Songs
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* 3D Perspective Stage (supports touch swipe, mouse drag, and touchpad horizontal scroll) */}
+                <div
+                  className="relative flex-1 min-h-[250px] md:min-h-[270px] flex items-center justify-center touch-pan-y select-none overflow-hidden cursor-grab active:cursor-grabbing"
+                  style={{
+                    perspective: isNarrowScreen ? 'none' : '1200px',
+                    isolation: 'isolate',
+                    contain: 'layout paint'
+                  }}
+                  onMouseDown={(e) => {
+                    mouseStartXRef.current = e.clientX;
+                  }}
+                  onMouseUp={(e) => {
+                    if (mouseStartXRef.current === null || playlist3DSongs.length <= 1) return;
+                    const deltaX = e.clientX - mouseStartXRef.current;
+                    mouseStartXRef.current = null;
+                    if (Math.abs(deltaX) < 35) return;
+                    const nextIdx =
+                      deltaX < 0
+                        ? (focused3DIndex + 1) % playlist3DSongs.length
+                        : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
+                    setFocused3DIndex(nextIdx);
+                    if (active3DPlaylist) {
+                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    mouseStartXRef.current = null;
+                  }}
+                  onWheel={(e) => {
+                    if (playlist3DSongs.length <= 1) return;
+                    const delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : 0;
+                    if (Math.abs(delta) < 18) return;
+                    const now = Date.now();
+                    if (now - wheelLockRef.current < 320) return;
+                    wheelLockRef.current = now;
+                    const nextIdx =
+                      delta > 0
+                        ? (focused3DIndex + 1) % playlist3DSongs.length
+                        : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
+                    setFocused3DIndex(nextIdx);
+                    if (active3DPlaylist) {
+                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                    }
+                  }}
+                  onTouchStart={(e) => {
+                    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (touchStartXRef.current === null || playlist3DSongs.length <= 1) return;
+                    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                    const deltaX = endX - touchStartXRef.current;
+                    touchStartXRef.current = null;
+                    if (Math.abs(deltaX) < 35) return;
+                    const nextIdx =
+                      deltaX < 0
+                        ? (focused3DIndex + 1) % playlist3DSongs.length
+                        : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
+                    setFocused3DIndex(nextIdx);
+                    if (active3DPlaylist) {
+                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                    }
+                  }}
+                >
+                  <button
+                    onClick={() => {
+                      const prevIdx = (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
+                      setFocused3DIndex(prevIdx);
+                      if (active3DPlaylist && playlist3DSongs.length > 1) {
+                        playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, prevIdx);
+                      }
+                    }}
+                    className="hidden sm:flex absolute left-1 md:left-4 z-30 w-10 h-10 rounded-full bg-black/60 hover:bg-white/20 border border-white/20 items-center justify-center text-white transition cursor-pointer"
+                    title="Previous track"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+
+                  <div
+                    className={`relative w-full flex items-center justify-center ${
+                      is3DFullScreen ? 'h-[320px] sm:h-[360px] md:h-[400px]' : 'h-[260px] sm:h-[290px] md:h-[320px]'
+                    }`}
+                    style={{ transformStyle: isNarrowScreen ? 'flat' : 'preserve-3d' }}
+                  >
+                    {playlist3DSongs.map((song, idx) => {
+                      const total = playlist3DSongs.length;
+                      let offset = idx - focused3DIndex;
+                      if (total > 2) {
+                        if (offset > total / 2) offset -= total;
+                        if (offset < -total / 2) offset += total;
+                      }
+
+                      const maxVisible = isNarrowScreen ? 2 : 3;
+                      const isHidden = Math.abs(offset) > maxVisible;
+
+                      const isCenter = offset === 0;
+                      const stepX = isNarrowScreen ? 82 : is3DFullScreen ? 235 : 195;
+                      const translateX = offset * stepX;
+                      const translateZ = isCenter ? 80 : -Math.abs(offset) * 95;
+                      const rotateY = offset * -22;
+                      const scale = isCenter ? 1.06 : Math.max(0.7, 1 - Math.abs(offset) * 0.14);
+                      const opacity = isHidden ? 0 : isCenter ? 1 : Math.max(0.38, 1 - Math.abs(offset) * 0.25);
+
+                      return (
+                        <div
+                          key={`${song.id}-${idx}`}
+                          onClick={() => {
+                            if (isHidden) return;
+                            setFocused3DIndex(idx);
+                            if (active3DPlaylist) {
+                              playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, idx);
+                            }
+                          }}
+                          style={{
+                            transform: isNarrowScreen
+                              ? `translate3d(${translateX}px, 0px, 0px) scale(${scale})`
+                              : `translate3d(${translateX}px, 0px, ${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
+                            opacity,
+                            pointerEvents: isHidden ? 'none' : 'auto',
+                            zIndex: 20 - Math.abs(offset),
+                            willChange: 'transform, opacity',
+                            backfaceVisibility: 'hidden',
+                            WebkitBackfaceVisibility: 'hidden',
+                            transition: 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease'
+                          }}
+                          className={`absolute rounded-2xl overflow-hidden cursor-pointer select-none ${
+                            is3DFullScreen
+                              ? 'w-60 h-64 sm:w-72 sm:h-72 md:w-80 md:h-80 lg:w-[350px] lg:h-[350px]'
+                              : 'w-48 h-52 sm:w-60 sm:h-64 md:w-68 md:h-68'
+                          } ${
+                            isCenter ? 'ring-2 ring-slate-200/80 shadow-2xl' : 'ring-1 ring-white/20 shadow-md'
+                          }`}
+                        >
+                          <img
+                            src={song.albumArt || getTrackFallbackArtwork(song.title, song.artist)}
+                            alt={song.title}
+                            draggable={false}
+                            className="w-full h-full object-cover pointer-events-none"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent flex flex-col justify-end p-3.5 text-center">
+                            <p className="text-xs font-extrabold text-white truncate">{song.title}</p>
+                            <p className="text-[11px] text-slate-300/80 truncate">{song.artist}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      const nextIdx = (focused3DIndex + 1) % playlist3DSongs.length;
+                      setFocused3DIndex(nextIdx);
+                      if (active3DPlaylist && playlist3DSongs.length > 1) {
+                        playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                      }
+                    }}
+                    className="hidden sm:flex absolute right-1 md:right-4 z-30 w-10 h-10 rounded-full bg-black/60 hover:bg-white/20 border border-white/20 items-center justify-center text-white transition cursor-pointer"
+                    title="Next track"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Floating Glass Pill Player Bar with Seek Slide Bar (ONLY shown in Full Screen) */}
+                {is3DFullScreen && playlist3DSongs[focused3DIndex] && (
+                  <div className="z-20 mx-auto w-full max-w-md rounded-3xl bg-white/10 backdrop-blur-2xl border border-white/20 px-4 py-2.5 flex flex-col gap-2 shadow-xl">
+                    {/* Seekable Progress Slide Bar */}
+                    <div className="flex items-center gap-2.5 w-full">
+                      <span className="text-[10px] font-mono text-white/65 w-8 text-right shrink-0">
+                        {Math.floor((currentTime || 0) / 60)}:{String(Math.floor((currentTime || 0) % 60)).padStart(2, '0')}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration && duration > 0 ? duration : 100}
+                        value={Math.min(currentTime || 0, duration && duration > 0 ? duration : 100)}
+                        onChange={(e) => playerCore.seekTo(Number(e.target.value))}
+                        className="flex-1 h-1.5 bg-white/25 rounded-full appearance-none cursor-pointer accent-white"
+                        aria-label="Seek track position"
+                      />
+                      <span className="text-[10px] font-mono text-white/65 w-8 shrink-0">
+                        {Math.floor((duration || 0) / 60)}:{String(Math.floor((duration || 0) % 60)).padStart(2, '0')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
                       <button
-                        key={mode}
-                        onClick={() => setVisualizerMode(mode)}
-                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase transition ${
-                          visualizerMode === mode
-                            ? 'bg-emerald-500 text-black shadow-md'
-                            : 'bg-white/10 text-white/60 hover:text-white'
+                        onClick={() => {
+                          const prevIdx = (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
+                          setFocused3DIndex(prevIdx);
+                          if (active3DPlaylist && playlist3DSongs.length > 1) {
+                            playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, prevIdx);
+                          }
+                        }}
+                        className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition cursor-pointer"
+                        title="Previous"
+                      >
+                        <SkipBack className="w-4 h-4 fill-current" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          const focusedSong = playlist3DSongs[focused3DIndex];
+                          const isSameTrack = activeTrack && (activeTrack.canonicalTrackId || activeTrack.id) === (focusedSong.canonicalTrackId || focusedSong.id);
+                          if (isSameTrack) {
+                            togglePlay();
+                          } else if (active3DPlaylist) {
+                            playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, focused3DIndex);
+                          }
+                        }}
+                        className="w-9 h-9 rounded-full bg-gradient-to-br from-zinc-100 to-slate-300 text-black flex items-center justify-center shadow hover:scale-105 transition cursor-pointer"
+                        title="Play / Pause"
+                      >
+                        {activeTrack && (activeTrack.canonicalTrackId || activeTrack.id) === (playlist3DSongs[focused3DIndex].canonicalTrackId || playlist3DSongs[focused3DIndex].id) && isPlayingAudio ? (
+                          <Pause className="w-4 h-4 fill-black" />
+                        ) : (
+                          <Play className="w-4 h-4 fill-black ml-0.5" />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => {
+                          const nextIdx = (focused3DIndex + 1) % playlist3DSongs.length;
+                          setFocused3DIndex(nextIdx);
+                          if (active3DPlaylist && playlist3DSongs.length > 1) {
+                            playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                          }
+                        }}
+                        className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition cursor-pointer"
+                        title="Next"
+                      >
+                        <SkipForward className="w-4 h-4 fill-current" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 bg-black/35 rounded-full px-3 py-1 border border-white/10">
+                      <img
+                        src={playlist3DSongs[focused3DIndex].albumArt || getTrackFallbackArtwork(playlist3DSongs[focused3DIndex].title, playlist3DSongs[focused3DIndex].artist)}
+                        alt={playlist3DSongs[focused3DIndex].title}
+                        className="w-7 h-7 rounded-md object-cover shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-white truncate">{playlist3DSongs[focused3DIndex].title}</p>
+                        <p className="text-[10px] text-white/55 truncate">{playlist3DSongs[focused3DIndex].artist}</p>
+                      </div>
+                    </div>
+                  </div>
+                  </div>
+                )}
+
+                {/* Bottom Playlist Song Strip (hidden in Full Screen so only 3D covers show) */}
+                {!is3DFullScreen && (
+                <div className="z-20 max-h-[165px] overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                  {playlist3DSongs.map((song, idx) => {
+                    const isFocused = idx === focused3DIndex;
+                    const isPlayingThis = activeTrack && (activeTrack.canonicalTrackId || activeTrack.id) === (song.canonicalTrackId || song.id);
+                    return (
+                      <div
+                        key={`row-${song.id}-${idx}`}
+                        onClick={() => {
+                          setFocused3DIndex(idx);
+                          if (active3DPlaylist) {
+                            playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, idx);
+                          }
+                        }}
+                        className={`flex items-center justify-between px-4 py-2 rounded-xl border transition-all cursor-pointer ${
+                          isFocused || isPlayingThis
+                            ? 'bg-gradient-to-r from-white/15 via-slate-400/10 to-transparent border-slate-300/40 shadow-md'
+                            : 'bg-white/[0.03] hover:bg-white/10 border-white/5'
                         }`}
                       >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-xs font-mono text-white/45 w-5 text-center">{idx + 1}</span>
+                          <img
+                            src={song.albumArt || getTrackFallbackArtwork(song.title, song.artist)}
+                            alt={song.title}
+                            className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/10"
+                          />
+                          <div className="min-w-0">
+                            <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-slate-100' : 'text-white'}`}>
+                              {song.title}
+                            </p>
+                            <p className="text-[11px] text-white/55 truncate">{song.artist}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[11px] text-white/45 hidden sm:inline">{song.album}</span>
+                          <Play className="w-3.5 h-3.5 text-slate-200 fill-slate-200" />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-
-                <div className="w-full h-[180px] relative rounded-2xl overflow-hidden bg-black/40 border border-white/10 p-2">
-                  <VisualizerCanvas />
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Live Synced Lyrics Card */}
-            <div className="col-span-12 lg:col-span-4 bg-white/10 border border-white/15 rounded-3xl p-5 flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between pb-3 border-b border-white/15 mb-2">
-                <span className="text-xs font-bold flex items-center gap-1.5 text-white">
-                  <Mic className="w-4 h-4 text-amber-300" /> Live Karaoke Synced Lyrics
-                </span>
-                <span className="text-[10px] text-white/50">Line Jumping</span>
-              </div>
-
-              <LyricsEngine onSeekTime={(t) => playerCore.seekTo(t)} />
-            </div>
-          </div>
-        ) : activeSubTab === 'lyrics' ? (
-          <div className="flex-1 bg-white/10 border border-white/15 rounded-3xl p-6 overflow-hidden">
-            <LyricsEngine onSeekTime={(t) => playerCore.seekTo(t)} />
+                )}
+              </>
+            )}
           </div>
         ) : filteredSongs.length === 0 && !isSearching ? (
           /* Empty Search Results UI State */

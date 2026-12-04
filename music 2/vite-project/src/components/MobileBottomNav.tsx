@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, LayoutGrid, Bookmark, Search } from 'lucide-react';
+import { Home, LayoutGrid, Bookmark, Search, Layers } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
 
 export const MobileBottomNav: React.FC = () => {
@@ -26,6 +26,7 @@ export const MobileBottomNav: React.FC = () => {
 
   const isCategoriesActive = activeView === 'categories';
   const isLibraryActive = activeView === 'favorite-music' || activeView === 'playlist';
+  const isPlaylist3DActive = activeView === 'home' && viewMode === 'music' && activeSubTab === 'split';
   const isSearchActive = showSearchModal;
 
   const handleHome = () => {
@@ -33,6 +34,14 @@ export const MobileBottomNav: React.FC = () => {
     setViewMode('music');
     setCategory('Music');
     setActiveSubTab('grid');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePlaylist3D = () => {
+    setActiveView('home');
+    setViewMode('music');
+    setCategory('Music');
+    setActiveSubTab('split');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -87,7 +96,21 @@ export const MobileBottomNav: React.FC = () => {
         <LayoutGrid className="w-5 h-5" />
       </button>
 
-      {/* 3. Library Tab */}
+      {/* 3. 3D Playlist Tab */}
+      <button
+        onClick={handlePlaylist3D}
+        className={`w-12 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-all duration-200 active:scale-95 cursor-pointer ${
+          isPlaylist3DActive
+            ? 'bg-white/15 text-white shadow-inner border border-white/15'
+            : 'text-white/50 hover:text-white'
+        }`}
+        aria-label="3D Playlist"
+        title="3D Playlist"
+      >
+        <Layers className="w-5 h-5" />
+      </button>
+
+      {/* 4. Library Tab */}
       <button
         onClick={handleLibrary}
         className={`w-12 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-all duration-200 active:scale-95 cursor-pointer ${

@@ -3,7 +3,8 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { config, validateSecrets, getAllowedOrigins } from './config/env.js';
-import { testDbConnection, isUsingMemoryDb } from './config/db.js';
+import { testDbConnection, isUsingMemoryDb, getPool } from './config/db.js';
+import { tmdbRateLimiter } from './middleware/rateLimiter.js';
 import { authRouter } from './routes/auth.js';
 import { tracksRouter } from './routes/tracks.js';
 import { likesRouter } from './routes/likes.js';
@@ -94,6 +95,22 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   res.json(getHealthPayload());
 });
 
+const handleDbHealth = async (_req: Request, res: Response) => {
+  if (isUsingMemoryDb()) {
+    res.json({ status: 'ok', database: 'memory', warning: 'memory DB: data is NOT persisted' });
+    return;
+  }
+  try {
+    await getPool().query('SELECT 1 as is_alive');
+    res.json({ status: 'ok', database: 'mysql' });
+  } catch (err: any) {
+    res.status(503).json({ status: 'error', database: 'mysql', error: err?.message || 'Database unreachable' });
+  }
+};
+
+app.get('/health/db', handleDbHealth);
+app.get('/api/health/db', handleDbHealth);
+
 // Mount API routes (supports both /api/path and /path)
 const apiRouter = express.Router();
 apiRouter.use('/auth', authRouter);
@@ -104,8 +121,8 @@ apiRouter.use('/history', historyRouter);
 apiRouter.use('/library', libraryRouter);
 apiRouter.use('/songs', songsRouter);
 apiRouter.use('/movies', moviesRouter);
-apiRouter.use('/tmdb', tmdbRouter);
-apiRouter.use('/youtube', youtubeRouter);
+apiRouter.use('/tmdb', tmdbRateLimiter, tmdbRouter);
+apiRouter.use('/youtube', tmdbRateLimiter, youtubeRouter);
 apiRouter.use('/watchlist', watchlistRouter);
 apiRouter.use('/progress', progressRouter);
 apiRouter.use('/content-sources', contentSourcesRouter);
@@ -138,7 +155,7 @@ if (process.env.NODE_ENV !== 'test') {
   // Enforce strong secrets before opening ports
   validateSecrets();
 
-  app.listen(config.port, async () => {
+  app.listen(config.port, '0.0.0.0', async () => {
     console.log(`\n============================================================`);
     console.log(`  MARQUEE Music API Server running on port ${config.port}`);
     console.log(`  Environment: ${config.nodeEnv}`);

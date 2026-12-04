@@ -3,9 +3,9 @@ import type { Song } from '../types';
 import { api } from './apiClient';
 
 const DB_NAME = 'marquee_resolved_tracks_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'resolved_tracks';
-const LOCAL_STORAGE_KEY = 'marquee_resolved_tracks_cache_v1';
+const LOCAL_STORAGE_KEY = 'marquee_resolved_tracks_cache_v2';
 
 export interface ResolvedTrackRecord {
   trackKey: string;

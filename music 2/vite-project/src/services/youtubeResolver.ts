@@ -113,6 +113,14 @@ function parseDurationIso(pt?: string): number {
 
 // In-flight resolution promises to avoid duplicate requests
 const inFlightResolutions = new Map<string, Promise<string | null>>();
+// Backup candidate videoIds per trackKey in case primary videoId fails YouTube embed (101/150)
+const backupVideoIdsMap = new Map<string, string[]>();
+
+export function getBackupYouTubeIds(song: Song, excludeId?: string): string[] {
+  const key = getTrackKey(song);
+  const list = backupVideoIdsMap.get(key) || [];
+  return excludeId ? list.filter((id) => id !== excludeId) : list;
+}
 
 /**
  * Searches and strictly validates authentic YouTube candidates for a track.
@@ -123,27 +131,31 @@ const inFlightResolutions = new Map<string, Promise<string | null>>();
  * 4. duration within ±10s of catalog duration (or 1:30 - 8:00 if unknown)
  * 5. title has none of remix, cover, slowed, reverb, lofi, 8d, karaoke, reaction, live, jukebox, mashup (unless in catalog title)
  */
-export async function searchAndResolveVideoId(song: Song): Promise<string | null> {
+export async function searchAndResolveVideoId(song: Song, forceFresh = false): Promise<string | null> {
   if (!song || !song.title) return null;
 
   const trackKey = getTrackKey(song);
-  if (inFlightResolutions.has(trackKey)) {
+  if (!forceFresh && inFlightResolutions.has(trackKey)) {
     return inFlightResolutions.get(trackKey)!;
   }
 
   const resolutionPromise = (async (): Promise<string | null> => {
-    // 1. Check permanent cache
-    const cached = resolvedTracksStorage.get(song);
-    if (cached) {
-      if (cached.isUnavailable) return null;
-      if (cached.videoId) return cached.videoId;
+    // 1. Check permanent cache (unless forcing a fresh search after embed failure)
+    if (!forceFresh) {
+      const cached = resolvedTracksStorage.get(song);
+      if (cached) {
+        if (cached.isUnavailable) return null;
+        if (cached.videoId) return cached.videoId;
+      }
     }
 
     const apiKey = apiKeyManager.getYouTubeKey();
 
     const catalogTitleNorm = normalizeSongTitle(song.title);
     const catalogArtistNorm = (song.artist || '').toLowerCase().replace(/[^a-z0-9]/gi, ' ').replace(/\s+/g, ' ').trim();
-    const query = `${song.title} ${song.artist || ''} official`.trim();
+    const primaryArtistRaw = (song.artist || '').split(/[,&]|feat\.?|ft\.?|\bx\b/i)[0] || '';
+    const primaryArtistNorm = primaryArtistRaw.toLowerCase().replace(/[^a-z0-9]/gi, ' ').replace(/\s+/g, ' ').trim();
+    const query = `${song.title} ${primaryArtistRaw || song.artist || ''} official audio`.trim();
 
     try {
       console.log(`[YouTube Resolver] Searching quota-optimized: "${query}"`);
@@ -194,6 +206,7 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
       }
 
       const qualified: ScoredCandidate[] = [];
+      const relaxedQualified: ScoredCandidate[] = [];
 
       for (const item of candidates) {
         const id = item.id;
@@ -206,26 +219,18 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
         const normVTitle = normalizeSongTitle(vTitle);
         const channelTitle = (item.snippet?.channelTitle || '').toLowerCase();
 
-        // 1. Normalized title must contain catalog title
-        const titleMatch = normVTitle.includes(catalogTitleNorm) || catalogTitleNorm.includes(normVTitle);
+        // 1. Normalized title must contain catalog title (or core title before dash/parenthesis)
+        const shortCatalogTitle = catalogTitleNorm.split(/\s*-\s*|\s+from\s+/)[0].trim();
+        const titleMatch =
+          normVTitle.includes(catalogTitleNorm) ||
+          catalogTitleNorm.includes(normVTitle) ||
+          (shortCatalogTitle.length >= 3 && normVTitle.includes(shortCatalogTitle));
         if (!titleMatch) continue;
 
-        // 2. Channel or title matches artist or known label
-        const isKnownLabel = KNOWN_LABEL_CHANNELS.some((lbl) => channelTitle.includes(lbl));
-        const channelMatchesArtist = channelTitle.includes(catalogArtistNorm) || (catalogArtistNorm && normVTitle.includes(catalogArtistNorm));
-        if (!isKnownLabel && !channelMatchesArtist) continue;
-
-        // 3. Duration match: ±10s of catalog duration, or 90s-480s if unknown
+        // 3. Duration match: accept full-length songs (90s - 600s); use catalog duration as soft score
         const videoDuration = parseDurationIso(item.contentDetails?.duration);
-        let durationValid = false;
-        const hasCatalogDur = typeof song.duration === 'number' && song.duration > 0;
-
-        if (hasCatalogDur) {
-          const diff = Math.abs(videoDuration - song.duration!);
-          durationValid = diff <= 10;
-        } else {
-          durationValid = videoDuration >= 90 && videoDuration <= 480;
-        }
+        const hasCatalogDur = typeof song.duration === 'number' && song.duration > 40;
+        const durationValid = videoDuration >= 90 && videoDuration <= 600;
 
         if (!durationValid) continue;
 
@@ -235,32 +240,49 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
         );
         if (hasForbidden) continue;
 
-        // Candidate passed all integrity rules! Compute quality score.
+        // 2. Channel or title matches artist or known label
+        const isKnownLabel = KNOWN_LABEL_CHANNELS.some((lbl) => channelTitle.includes(lbl));
+        const channelMatchesArtist =
+          (catalogArtistNorm && (channelTitle.includes(catalogArtistNorm) || normVTitle.includes(catalogArtistNorm))) ||
+          (primaryArtistNorm && primaryArtistNorm.length >= 3 && (channelTitle.includes(primaryArtistNorm) || normVTitle.includes(primaryArtistNorm)));
+
         let score = 100;
         if (hasCatalogDur) {
           score -= Math.abs(videoDuration - song.duration!);
         }
         if (isKnownLabel) score += 25;
         if (channelMatchesArtist) score += 20;
+        if (channelTitle.includes('topic') || normVTitle.includes('audio') || normVTitle.includes('lyric')) {
+          score += 20;
+        }
         if (normVTitle.includes('official')) score += 10;
 
-        qualified.push({
+        const candidateObj: ScoredCandidate = {
           id,
           title: vTitle,
           channel: item.snippet?.channelTitle,
           duration: videoDuration,
           score
-        });
+        };
+
+        if (isKnownLabel || channelMatchesArtist) {
+          qualified.push(candidateObj);
+        } else {
+          relaxedQualified.push(candidateObj);
+        }
       }
 
-      if (qualified.length === 0) {
-        console.warn(`[YouTube Resolver] No candidates met strict integrity rules for "${song.title}"`);
-        await resolvedTracksStorage.setUnavailable(song);
+      const pool = qualified.length > 0 ? qualified : relaxedQualified;
+      if (pool.length === 0) {
+        console.warn(`[YouTube Resolver] No candidates met integrity rules for "${song.title}"`);
         return null;
       }
 
-      qualified.sort((a, b) => b.score - a.score);
-      const best = qualified[0];
+      pool.sort((a, b) => b.score - a.score);
+      const best = pool[0];
+      if (pool.length > 1) {
+        backupVideoIdsMap.set(trackKey, pool.slice(1, 5).map((c) => c.id));
+      }
 
       console.log(`[YouTube Resolver] RESOLVED "${song.title}" => ${best.id} ("${best.title}", channel: "${best.channel}", dur: ${best.duration}s, score: ${best.score})`);
 
@@ -290,23 +312,13 @@ export async function searchAndResolveVideoId(song: Song): Promise<string | null
 export async function resolvePlaybackSource(song: Song): Promise<ResolvedPlaybackSource | null> {
   if (!song) return null;
 
-  // 0. Check if already marked unavailable
-  if (resolvedTracksStorage.isMarkedUnavailable(song)) {
-    console.warn(`[Resolver] Track "${song.title}" is cached as UNAVAILABLE`);
-    return null;
-  }
-
-  // 1. Check permanent cache (IndexedDB + pre-seeded verified)
-  const cached = resolvedTracksStorage.get(song);
-  if (cached) {
-    if (cached.isUnavailable) return null;
-    if (cached.videoId) {
-      return { type: 'youtube', videoId: cached.videoId };
-    }
-  }
-
-  // 2. Verified direct HTML5 audio stream (NOT preview, NOT soundhelix)
-  if (isDirectAudioUrl(song.audioUrl) && !isPreviewUrl(song.audioUrl)) {
+  // 1. Verified direct HTML5 audio stream (NOT preview, NOT iTunes 30s, NOT soundhelix)
+  if (
+    song.audioUrl &&
+    isDirectAudioUrl(song.audioUrl) &&
+    !isPreviewUrl(song.audioUrl) &&
+    !song.audioUrl.toLowerCase().includes('itunes.apple.com')
+  ) {
     return {
       type: 'html5',
       url: song.audioUrl,
@@ -314,19 +326,41 @@ export async function resolvePlaybackSource(song: Song): Promise<ResolvedPlaybac
     };
   }
 
-  // 3. Check if song has explicit verified videoId from catalog
+  // 2. Check if song has explicit verified videoId from catalog
   const directId = extractYouTubeId(song.youtubeId) || extractYouTubeId(song.providerTrackId);
   if (directId) {
-    // If this directId is pre-seeded or already cached, play it!
-    if (cached?.videoId === directId) {
-      return { type: 'youtube', videoId: directId };
-    }
+    return { type: 'youtube', videoId: directId };
   }
 
-  // 4. Lazy YouTube Search Resolution
-  const resolvedId = await searchAndResolveVideoId(song);
-  if (resolvedId) {
-    return { type: 'youtube', videoId: resolvedId };
+  // 3. Check permanent cache (IndexedDB + pre-seeded verified)
+  const cached = resolvedTracksStorage.get(song);
+  if (cached && !cached.isUnavailable && cached.videoId) {
+    return { type: 'youtube', videoId: cached.videoId };
+  }
+
+  // 4. Lazy YouTube Search Resolution (skip if previously marked unavailable)
+  if (!resolvedTracksStorage.isMarkedUnavailable(song)) {
+    const resolvedId = await searchAndResolveVideoId(song);
+    if (resolvedId) {
+      return { type: 'youtube', videoId: resolvedId };
+    }
+  } else {
+    console.warn(`[Resolver] Track "${song.title}" YouTube lookup is cached as UNAVAILABLE; checking audioUrl fallback`);
+  }
+
+  // 5. Fallback to direct audioUrl (e.g. iTunes AAC/M4A stream) if YouTube search is unavailable
+  if (
+    song.audioUrl &&
+    typeof song.audioUrl === 'string' &&
+    /^https?:\/\//i.test(song.audioUrl.trim()) &&
+    !song.audioUrl.toLowerCase().includes('youtube.com') &&
+    !song.audioUrl.toLowerCase().includes('youtu.be')
+  ) {
+    return {
+      type: 'html5',
+      url: song.audioUrl.trim(),
+      duration: song.duration && song.duration > 0 ? song.duration : undefined
+    };
   }
 
   console.warn(`[Resolver] No verified playback source for "${song.title}"`);
@@ -420,15 +454,16 @@ export function enrichPlaylistTrack(item: any, catalog: Song[] = []): Song {
   // 2. Check catalog by clean title/artist match
   if (!match && typeof item === 'object' && item?.title) {
     const itemTitle = (item.title || '').toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim();
-    const itemArtist = (item.artist || '').toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim();
-    match = catalog.find((s) => {
-      const catTitle = s.title.toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim();
-      const catArtist = s.artist.toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim();
-      return (
-        catTitle === itemTitle ||
-        (itemTitle.length > 3 && (catTitle.includes(itemTitle) || itemTitle.includes(catTitle)))
-      );
-    });
+    if (itemTitle.length > 0) {
+      match = catalog.find((s) => {
+        const catTitle = s.title.toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim();
+        if (!catTitle) return false;
+        return (
+          catTitle === itemTitle ||
+          (itemTitle.length > 3 && catTitle.length > 3 && (catTitle.includes(itemTitle) || itemTitle.includes(catTitle)))
+        );
+      });
+    }
   }
 
   // 3. If catalog match found, merge enriched metadata
@@ -447,13 +482,14 @@ export function enrichPlaylistTrack(item: any, catalog: Song[] = []): Song {
   }
 
   const obj = typeof item === 'object' ? item : {};
+  const fallbackId = `${(obj.title || 'track').toLowerCase().trim()}::${(obj.artist || 'artist').toLowerCase().trim()}`;
   return {
-    id: rawId || `track-${Date.now()}`,
-    canonicalTrackId: rawId || `track-${Date.now()}`,
+    id: rawId || fallbackId,
+    canonicalTrackId: rawId || fallbackId,
     title: obj.title || 'Unknown Track',
     artist: obj.artist || 'Unknown Artist',
     album: obj.album || 'Playlist',
-    albumArt: obj.albumArt || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&auto=format&fit=crop&q=80',
+    albumArt: obj.albumArt && !obj.albumArt.includes('images.unsplash.com/photo-1511671782779') ? obj.albumArt : '',
     duration: obj.duration || 210,
     youtubeId: obj.youtubeId || extractYouTubeId(obj.audioUrl) || undefined,
     audioUrl: obj.audioUrl || '',

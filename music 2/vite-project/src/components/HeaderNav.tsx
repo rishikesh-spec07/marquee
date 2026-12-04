@@ -12,7 +12,8 @@ import {
   Loader2,
   User,
   Settings,
-  ArrowRight
+  ArrowRight,
+  LogOut
 } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
 import { searchTracks } from '../services/musicService';
@@ -33,6 +34,7 @@ export const HeaderNav: React.FC = () => {
     userProfile,
     isAuthenticated,
     openAuthModal,
+    logout,
     appSettings,
     isPlayingAudio,
     songsCatalog,
@@ -544,7 +546,7 @@ export const HeaderNav: React.FC = () => {
           style={{
             backgroundColor: activeView === 'settings' ? (appSettings?.artistThemeColor || '#1DB954') : undefined
           }}
-          title="Artist Settings & Theme"
+          title="Settings"
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -578,15 +580,21 @@ export const HeaderNav: React.FC = () => {
               ? 'bg-emerald-500/20 border-emerald-400/80 ring-2 ring-emerald-400/50 shadow-sm'
               : 'bg-white/[0.08] border-white/15 hover:bg-white/20 shadow-sm'
           }`}
-          title={isAuthenticated ? 'Open User & Artist Profile' : 'Sign in to Account'}
+          title={isAuthenticated ? 'Open User Profile' : 'Sign in to Account'}
         >
           {isAuthenticated ? (
             <>
-              <img
-                src={userProfile.avatarUrl}
-                alt={userProfile.name}
-                className="w-7 h-7 rounded-full object-cover ring-2 ring-white/20"
-              />
+              {userProfile.avatarUrl ? (
+                <img
+                  src={userProfile.avatarUrl}
+                  alt={userProfile.name}
+                  className="w-7 h-7 rounded-full object-cover ring-2 ring-white/20"
+                />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-xs font-bold text-white">
+                  {userProfile.name?.charAt(0)?.toUpperCase() || 'U'}
+                </div>
+              )}
               <div className="flex flex-col text-left">
                 <span className="text-xs font-semibold leading-tight group-hover:text-amber-300 transition">
                   {userProfile.name}
@@ -613,6 +621,19 @@ export const HeaderNav: React.FC = () => {
           )}
           <ChevronDown className="w-3.5 h-3.5 text-white/40 ml-1" />
         </div>
+
+        {isAuthenticated && (
+          <button
+            onClick={() => {
+              logout();
+              showToast('Logged out successfully', 'info');
+            }}
+            className="p-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 hover:text-rose-200 transition cursor-pointer shrink-0"
+            title="Log out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </header>
   );

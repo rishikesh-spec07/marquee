@@ -86,6 +86,7 @@ interface MusicStoreState {
   initBackendSync: () => Promise<void>;
   syncLibraryFromBackend: () => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  loginWithApple: () => Promise<void>;
   loginWithX: () => Promise<void>;
   loginWithInstagram: () => Promise<void>;
   loginWithFacebook: () => Promise<void>;
@@ -95,6 +96,8 @@ interface MusicStoreState {
   openAuthModal: (meta?: any) => void;
   closeAuthModal: () => void;
   addToRecentlyPlayed: (song: Song) => void;
+  totalListeningSeconds: number;
+  tracksPlayedCount: number;
 
   // Guest merge state
   showGuestMergePrompt: boolean;
@@ -312,24 +315,36 @@ const getInitialAppSettings = (): AppSettings => {
 };
 
 const DEFAULT_USER_PROFILE: UserProfile = {
-  name: 'Nova Ross',
-  email: 'nova.ross@wavelength.io',
-  username: '@novaross',
-  role: 'Verified Artist',
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
-  location: 'Los Angeles, CA',
-  monthlyListeners: '62,140',
-  tagline: 'Synth-pop producer & vocalist — night-drive sound.',
-  bio: 'Synth-pop producer & vocalist — night-drive sound.',
-  genres: ['Synth-pop', 'Dream pop', 'Downtempo', 'Chillwave']
+  name: 'Guest',
+  email: '',
+  username: '@guest',
+  role: 'Guest Listener',
+  avatarUrl: '',
+  location: 'Global',
+  monthlyListeners: '0',
+  tagline: 'Sign in to sync your playlists and liked songs.',
+  bio: 'Sign in to sync your playlists and liked songs.',
+  genres: []
 };
+
+const OLD_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
+
+function sanitizeAvatarUrl(url?: string | null): string {
+  if (!url || url.startsWith(OLD_DEFAULT_AVATAR)) return '';
+  return url;
+}
 
 const getInitialUserProfile = (): UserProfile => {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const stored = localStorage.getItem('user_profile');
       if (stored) {
-        return { ...DEFAULT_USER_PROFILE, ...JSON.parse(stored) };
+        const parsed = JSON.parse(stored);
+        return {
+          ...DEFAULT_USER_PROFILE,
+          ...parsed,
+          avatarUrl: sanitizeAvatarUrl(parsed?.avatarUrl),
+        };
       }
     }
   } catch (e) {}
@@ -374,11 +389,39 @@ const getInitialFavoriteSongs = (): Set<string> => {
       const stored = localStorage.getItem('liked_songs');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) return new Set(parsed);
+        if (Array.isArray(parsed)) {
+          const isLegacyPreseeded =
+            parsed.length === 3 &&
+            parsed[0] === 'track-tauba-tauba' &&
+            parsed[1] === 'track-chaleya' &&
+            parsed[2] === 'track-kesariya';
+          if (isLegacyPreseeded && !localStorage.getItem('marquee_migrated_empty_likes_v1')) {
+            localStorage.setItem('marquee_migrated_empty_likes_v1', '1');
+            localStorage.setItem('liked_songs', '[]');
+            return new Set();
+          }
+          return new Set(parsed);
+        }
       }
     }
   } catch (e) {}
-  return new Set(['track-tauba-tauba', 'track-chaleya', 'track-kesariya']);
+  return new Set();
+};
+
+const getInitialListeningStats = (): { totalListeningSeconds: number; tracksPlayedCount: number } => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const stored = localStorage.getItem('marquee_listening_stats_v1');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return {
+          totalListeningSeconds: Number(parsed?.totalListeningSeconds) || 0,
+          tracksPlayedCount: Number(parsed?.tracksPlayedCount) || 0,
+        };
+      }
+    }
+  } catch (e) {}
+  return { totalListeningSeconds: 0, tracksPlayedCount: 0 };
 };
 
 const getInitialPlaylists = (): Playlist[] => {
@@ -458,7 +501,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
           name: backendUser.displayName || backendUser.username,
           email: backendUser.email,
           username: `@${backendUser.username.replace('@', '')}`,
-          avatarUrl: backendUser.avatarUrl || current.avatarUrl,
+          avatarUrl: sanitizeAvatarUrl(backendUser.avatarUrl) || sanitizeAvatarUrl(current.avatarUrl),
         };
 
         try {
@@ -552,7 +595,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
           email: backendUser.email,
           username: `@${backendUser.username.replace('@', '')}`,
           role: 'Music Enthusiast',
-          avatarUrl: backendUser.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+          avatarUrl: sanitizeAvatarUrl(backendUser.avatarUrl),
           location: 'Global',
           monthlyListeners: '0',
           followersCount: 0,
@@ -598,13 +641,13 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
       email: cleanEmail,
       username: `@${rawUsername}`,
       role: 'Music Enthusiast',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+      avatarUrl: '',
       location: 'Global',
       monthlyListeners: '0',
       followersCount: 0,
       followingCount: 0,
       tagline: 'Music listener & curator.',
-      bio: 'Discovering tracks and curated playlists on SoundSphere.',
+      bio: 'Discovering tracks and curated playlists on MARQUEE.',
       genres: ['Synth-pop', 'Pop', 'Chillwave'],
     };
 
@@ -628,8 +671,18 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
       api.auth.logout().catch(() => {});
       setAccessToken(null);
       localStorage.setItem('music_auth_session', 'false');
+      localStorage.removeItem('user_profile');
+      localStorage.setItem('liked_songs', '[]');
+      localStorage.removeItem('marquee_listening_stats_v1');
     } catch (e) {}
-    set({ isAuthenticated: false });
+    set({
+      isAuthenticated: false,
+      userProfile: DEFAULT_USER_PROFILE,
+      favoriteSongs: new Set(),
+      playlists: [],
+      totalListeningSeconds: 0,
+      tracksPlayedCount: 0,
+    });
     get().showToast('Logged out of your account.', 'info');
   },
 
@@ -640,7 +693,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
         const { likedVideoIds, playlists, recentlyPlayed } = res.data;
         const updates: Partial<MusicStoreState> = {};
 
-        if (Array.isArray(likedVideoIds) && likedVideoIds.length > 0) {
+        if (Array.isArray(likedVideoIds)) {
           const newSet = new Set(likedVideoIds);
           updates.favoriteSongs = newSet;
           try {
@@ -648,7 +701,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
           } catch (e) {}
         }
 
-        if (Array.isArray(playlists) && playlists.length > 0) {
+        if (Array.isArray(playlists)) {
           const mappedPlaylists: Playlist[] = playlists.map((p: any) => ({
             id: String(p.id),
             name: p.name,
@@ -693,7 +746,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
           name: u.displayName || u.username,
           email: u.email,
           username: `@${u.username.replace('@', '')}`,
-          avatarUrl: u.avatarUrl || current.avatarUrl,
+          avatarUrl: sanitizeAvatarUrl(u.avatarUrl) || sanitizeAvatarUrl(current.avatarUrl),
         };
 
         set({
@@ -717,7 +770,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
               name: u.displayName || u.username,
               email: u.email,
               username: `@${u.username.replace('@', '')}`,
-              avatarUrl: u.avatarUrl || current.avatarUrl,
+              avatarUrl: sanitizeAvatarUrl(u.avatarUrl) || sanitizeAvatarUrl(current.avatarUrl),
             };
             set({
               isAuthenticated: true,
@@ -776,7 +829,7 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
       email: 'user@gmail.com',
       username: '@google_user',
       role: 'Music Enthusiast',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+      avatarUrl: '',
       location: 'Global',
       monthlyListeners: '0',
       tagline: 'Signed in with Google',
@@ -788,6 +841,26 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
     } catch (e) {}
     set({ isAuthenticated: true, userProfile: updated, showAuthModal: false });
     get().showToast('Signed in with Google', 'check');
+  },
+
+  loginWithApple: async () => {
+    const updated: UserProfile = {
+      name: 'Apple User',
+      email: 'user@icloud.com',
+      username: '@apple_user',
+      role: 'Music Enthusiast',
+      avatarUrl: '',
+      location: 'Global',
+      monthlyListeners: '0',
+      tagline: 'Signed in with Apple',
+      genres: ['Pop', 'Ambient']
+    };
+    try {
+      localStorage.setItem('music_auth_session', JSON.stringify({ email: updated.email, provider: 'apple', loggedInAt: Date.now() }));
+      localStorage.setItem('user_profile', JSON.stringify(updated));
+    } catch (e) {}
+    set({ isAuthenticated: true, userProfile: updated, showAuthModal: false });
+    get().showToast('Signed in with Apple', 'check');
   },
 
   loginWithX: async () => {
@@ -890,16 +963,33 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
     get().showToast('Signed in with Twitter', 'check');
   },
 
+  totalListeningSeconds: getInitialListeningStats().totalListeningSeconds,
+  tracksPlayedCount: getInitialListeningStats().tracksPlayedCount,
+
   addToRecentlyPlayed: (song: Song) => {
     const videoId = song.canonicalTrackId || song.id;
     // Play history is recorded authoritatively by playerCore at the 30-second mark of real playback
     set((state) => {
       const filtered = state.recentlyPlayed.filter((s) => (s.canonicalTrackId || s.id) !== videoId);
       const updated = [song, ...filtered].slice(0, 20);
+      const nextCount = state.tracksPlayedCount + 1;
       try {
         localStorage.setItem('recently_played', JSON.stringify(updated));
+        localStorage.setItem(
+          'marquee_listening_stats_v1',
+          JSON.stringify({ totalListeningSeconds: state.totalListeningSeconds, tracksPlayedCount: nextCount })
+        );
+        const rawCounts = localStorage.getItem('marquee_song_play_counts_v1');
+        const countsMap: Record<string, { count: number; seconds: number; song: Song }> = rawCounts ? JSON.parse(rawCounts) : {};
+        const prev = countsMap[videoId] || { count: 0, seconds: 0, song };
+        countsMap[videoId] = {
+          count: prev.count + 1,
+          seconds: prev.seconds,
+          song: { ...prev.song, ...song }
+        };
+        localStorage.setItem('marquee_song_play_counts_v1', JSON.stringify(countsMap));
       } catch (e) {}
-      return { recentlyPlayed: updated };
+      return { recentlyPlayed: updated, tracksPlayedCount: nextCount };
     });
   },
 
@@ -1394,7 +1484,35 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
 
   setRepeatMode: (mode) => set({ repeatMode: mode }),
   toggleShuffle: () => set((state) => ({ isShuffle: !state.isShuffle })),
-  setCurrentTime: (time) => set({ currentTime: time }),
+  setCurrentTime: (time) =>
+    set((state) => {
+      const delta = time - state.currentTime;
+      if (state.isPlayingAudio && delta > 0 && delta <= 3) {
+        const nextTotal = state.totalListeningSeconds + delta;
+        if (Math.floor(nextTotal / 5) > Math.floor(state.totalListeningSeconds / 5)) {
+          try {
+            localStorage.setItem(
+              'marquee_listening_stats_v1',
+              JSON.stringify({ totalListeningSeconds: nextTotal, tracksPlayedCount: state.tracksPlayedCount })
+            );
+            if (state.activeTrack) {
+              const sid = state.activeTrack.canonicalTrackId || state.activeTrack.id;
+              const rawCounts = localStorage.getItem('marquee_song_play_counts_v1');
+              const countsMap: Record<string, { count: number; seconds: number; song: Song }> = rawCounts ? JSON.parse(rawCounts) : {};
+              const prev = countsMap[sid] || { count: 1, seconds: 0, song: state.activeTrack };
+              countsMap[sid] = {
+                count: prev.count,
+                seconds: prev.seconds + 5,
+                song: prev.song || state.activeTrack
+              };
+              localStorage.setItem('marquee_song_play_counts_v1', JSON.stringify(countsMap));
+            }
+          } catch (e) {}
+        }
+        return { currentTime: time, totalListeningSeconds: nextTotal };
+      }
+      return { currentTime: time };
+    }),
   setDuration: (dur) => set({ duration: dur }),
 
   setAudioState: (state) => set({ audioState: state }),

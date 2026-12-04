@@ -32,14 +32,34 @@ export const MobileHomeFeed: React.FC = () => {
     return songsCatalog.filter((s) => !resolvedTracksStorage.isMarkedUnavailable(s));
   }, [songsCatalog]);
 
-  // Featured track determination with fallback
+  // Home hero cover: always show the user's most played song (deterministic, never random on reload)
   const featuredSong: Song | null = useMemo(() => {
-    if (activeTrack && !resolvedTracksStorage.isMarkedUnavailable(activeTrack)) return activeTrack;
-    if (availableCatalog && availableCatalog.length > 0) {
-      return availableCatalog[activeSongIndex] || availableCatalog[0];
-    }
-    return FALLBACK_SONGS_CATALOG.find((s) => !resolvedTracksStorage.isMarkedUnavailable(s)) || FALLBACK_SONGS_CATALOG[0] || null;
-  }, [activeTrack, availableCatalog, activeSongIndex]);
+    try {
+      const rawCounts = localStorage.getItem('marquee_song_play_counts_v1');
+      if (rawCounts) {
+        const countsMap: Record<string, { count: number; seconds: number; song: Song }> = JSON.parse(rawCounts);
+        const entries = Object.values(countsMap).filter((e) => e && e.song && e.song.albumArt && (e.count > 0 || e.seconds > 0));
+        if (entries.length > 0) {
+          entries.sort((a, b) => (b.count - a.count) || (b.seconds - a.seconds));
+          return entries[0].song;
+        }
+      }
+      const rawRecent = localStorage.getItem('recently_played');
+      if (rawRecent) {
+        const recent: Song[] = JSON.parse(rawRecent);
+        const validRecent = Array.isArray(recent) ? recent.find((r) => r?.title && r?.albumArt) : null;
+        if (validRecent) {
+          return validRecent;
+        }
+      }
+    } catch {}
+
+    const baseList =
+      availableCatalog && availableCatalog.length > 0
+        ? availableCatalog
+        : FALLBACK_SONGS_CATALOG.filter((s) => !resolvedTracksStorage.isMarkedUnavailable(s));
+    return baseList[0] || FALLBACK_SONGS_CATALOG[0] || null;
+  }, [availableCatalog, activeTrack?.id]);
 
   // Reliable hero artwork URL with instant fallback
   const heroArtworkUrl = useMemo(() => {

@@ -138,11 +138,21 @@ export function getPool(): Pool {
       password: config.db.password,
       database: config.db.name,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: 5,
       queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
       charset: 'utf8mb4',
       dateStrings: true,
       timezone: '+00:00',
+      ...(config.db.ssl
+        ? {
+            ssl: {
+              minVersion: 'TLSv1.2',
+              rejectUnauthorized: true,
+            },
+          }
+        : {}),
     });
   }
   return pool;
@@ -157,13 +167,27 @@ export function setUsingMemoryDb(val: boolean): void {
 }
 
 export async function testDbConnection(): Promise<boolean> {
-  try {
-    const p = getPool();
-    await p.query('SELECT 1 as is_alive');
-    console.log('[DB] MySQL database connected successfully to', config.db.name, 'on', `${config.db.host}:${config.db.port}`);
-    isUsingMock = false;
-    return true;
-  } catch (err: any) {
+  const maxAttempts = config.nodeEnv === 'test' ? 1 : 5;
+  let lastErr: any = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const p = getPool();
+      await p.query('SELECT 1 as is_alive');
+      console.log('[DB] MySQL database connected successfully to', config.db.name, 'on', `${config.db.host}:${config.db.port}`);
+      isUsingMock = false;
+      return true;
+    } catch (err: any) {
+      lastErr = err;
+      if (attempt < maxAttempts && !config.allowMemoryDb) {
+        console.warn(`[DB] Connection attempt ${attempt}/${maxAttempts} failed (${err.message}). Retrying in 3s...`);
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  }
+
+  const err = lastErr;
+  {
     // Emulator may run ONLY when explicitly allowed (ALLOW_MEMORY_DB=true) or in test environment (NODE_ENV=test)
     if (config.nodeEnv === 'test' || config.allowMemoryDb) {
       isUsingMock = true;

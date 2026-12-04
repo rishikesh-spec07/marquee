@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Tv, Sparkles, Eye, Bookmark, Download, Disc, Mic, ListMusic, Sliders, Library, Heart, Film, Settings, LayoutGrid, User } from 'lucide-react';
+import { Home, Tv, Sparkles, Eye, Bookmark, Download, Disc, Layers, ListMusic, Sliders, Library, Heart, Film, Settings, LayoutGrid, User } from 'lucide-react';
 import { useMusicStore } from '../store/useMusicStore';
 
 export const SidebarDock: React.FC = () => {
@@ -30,10 +30,10 @@ export const SidebarDock: React.FC = () => {
 
   const musicMenuItems = [
     { action: 'profile', icon: User, title: 'User Profile' },
-    { action: 'music-3d', icon: Disc, title: '3D Cover Flow' },
+    { action: 'music-home', icon: Home, title: 'Home Page' },
     { action: 'categories', icon: LayoutGrid, title: 'Browse Categories' },
     { action: 'favorite-music', icon: Heart, title: 'Favorite Music' },
-    { action: 'lyrics', icon: Mic, title: 'Live Synced Lyrics' },
+    { action: 'playlist-3d', icon: Layers, title: '3D Playlist' },
     { action: 'queue', icon: ListMusic, title: 'Upcoming Queue' },
     { action: 'switch-movie', icon: Film, title: 'Movie Dashboard' }
   ];
@@ -68,14 +68,18 @@ export const SidebarDock: React.FC = () => {
     } else if (action === 'favorite-music') {
       setViewMode('music');
       setActiveView('favorite-music');
+    } else if (action === 'music-home') {
+      setViewMode('music');
+      setActiveView('home');
+      useMusicStore.getState().setActiveSubTab('grid');
     } else if (action === 'switch-music' || action === 'music-3d') {
       setViewMode('music');
       setActiveView('home');
       useMusicStore.getState().setActiveSubTab('split');
-    } else if (action === 'lyrics') {
+    } else if (action === 'playlist-3d') {
       setViewMode('music');
       setActiveView('home');
-      useMusicStore.getState().setActiveSubTab('lyrics');
+      useMusicStore.getState().setActiveSubTab('split');
     } else if (action === 'queue') {
       toggleQueueModal();
     } else if (action === 'playlists') {
@@ -94,7 +98,8 @@ export const SidebarDock: React.FC = () => {
           const isItemActive =
             (item.action === 'favorite-music' && activeView === 'favorite-music') ||
             (item.action === 'categories' && activeView === 'categories') ||
-            (item.action === 'music-3d' && viewMode === 'music' && activeView === 'home') ||
+            (item.action === 'music-home' && viewMode === 'music' && activeView === 'home' && useMusicStore.getState().activeSubTab !== 'split') ||
+            (item.action === 'playlist-3d' && viewMode === 'music' && activeView === 'home' && useMusicStore.getState().activeSubTab === 'split') ||
             (item.action === 'home' && viewMode === 'movie' && activeView === 'home') ||
             (item.action === 'library' && activeView === 'favorites');
 
@@ -130,11 +135,11 @@ export const SidebarDock: React.FC = () => {
         style={{
           backgroundColor: activeView === 'settings' ? (appSettings?.artistThemeColor || '#1DB954') : undefined
         }}
-        title="Settings & Artist Theme"
+        title="Settings"
       >
         <Settings className="w-5 h-5" />
         <span className="absolute left-16 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-md text-[10px] font-medium opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-50">
-          Settings & Theme
+          Settings
         </span>
       </button>
     </aside>

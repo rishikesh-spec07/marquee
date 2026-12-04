@@ -15,7 +15,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   isModal = false,
   onCloseModal
 }) => {
-  const { login, signup, loginWithGoogle, loginWithX } = useMusicStore();
+  const { login, signup, loginWithGoogle, loginWithApple } = useMusicStore();
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -71,11 +71,11 @@ export const AuthCard: React.FC<AuthCardProps> = ({
     }
   };
 
-  const handleSocialClick = async (provider: 'google' | 'x') => {
+  const handleSocialClick = async (provider: 'google' | 'apple') => {
     setIsSubmitting(true);
     try {
       if (provider === 'google') await loginWithGoogle();
-      else if (provider === 'x') await loginWithX();
+      else if (provider === 'apple') await loginWithApple();
 
       if (onSuccess) onSuccess();
       if (onCloseModal) onCloseModal();
@@ -86,12 +86,13 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
   return (
     <div className="w-full max-w-[400px] mx-auto select-none relative">
-      {/* Container with Glass Effect */}
-      <div className="relative w-full rounded-[32px] p-8 md:p-10 bg-[#0c0d12]/60 backdrop-blur-3xl border border-white/5 shadow-2xl overflow-hidden">
+      {/* Container with Green & Black Mixed Gradient Glass Effect */}
+      <div className="relative w-full rounded-[32px] p-8 md:p-10 bg-gradient-to-br from-[#06281c]/95 via-[#07110d]/95 to-[#040507]/98 backdrop-blur-3xl border border-emerald-500/20 shadow-[0_25px_70px_rgba(0,0,0,0.85)] overflow-hidden">
         
-        {/* Top-Left Green/Cyan Glow Effect */}
-        <div className="absolute -top-16 -left-16 w-48 h-48 bg-gradient-to-br from-[#0EEBAA]/30 to-[#0EA5E9]/10 rounded-full blur-[60px] pointer-events-none" />
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#0EEBAA]/30 to-transparent opacity-50" />
+        {/* Green/Emerald Ambient Glow Effects */}
+        <div className="absolute -top-20 -left-20 w-56 h-56 bg-gradient-to-br from-[#0EEBAA]/35 to-emerald-700/10 rounded-full blur-[70px] pointer-events-none" />
+        <div className="absolute -bottom-20 -right-20 w-56 h-56 bg-gradient-to-tl from-emerald-600/20 to-black/0 rounded-full blur-[70px] pointer-events-none" />
+        <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#0EEBAA]/40 to-transparent opacity-70" />
 
         <div className="relative z-10 flex flex-col items-center">
           
@@ -209,14 +210,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
             <button
               type="button"
-              onClick={() => handleSocialClick('x')}
-              className="w-full py-3.5 px-5 bg-[#13141a] hover:bg-[#181920] border border-white/5 rounded-full flex items-center justify-between transition-colors group"
+              onClick={() => handleSocialClick('apple')}
+              className="w-full py-3.5 px-5 bg-[#13141a] hover:bg-[#181920] border border-white/5 rounded-full flex items-center justify-between transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <svg className="w-4 h-4 fill-white" viewBox="0 0 24 24">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                  <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
                 </svg>
-                <span className="text-sm font-medium text-white/80 group-hover:text-white transition">Continue with X</span>
+                <span className="text-sm font-medium text-white/80 group-hover:text-white transition">Continue with Apple</span>
               </div>
               <ArrowRight className="w-4 h-4 text-white/20 group-hover:text-white/40 transition" />
             </button>

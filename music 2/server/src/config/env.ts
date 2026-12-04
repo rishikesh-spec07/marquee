@@ -130,6 +130,7 @@ export const config = {
     user: process.env.DB_USER || 'marquee_app',
     password: process.env.DB_PASSWORD || '',
     name: process.env.DB_NAME || 'marquee',
+    ssl: process.env.DB_SSL === 'true',
   },
 
   // JWT (No default fallback keys; will be validated by validateSecrets())

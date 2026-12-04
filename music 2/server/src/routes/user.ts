@@ -20,7 +20,7 @@ const DEFAULT_PROFILE = {
   email: 'nova.ross@marquee.fm',
   username: '@novaross',
   role: 'Verified Sound Designer',
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
+  avatarUrl: '',
   location: 'Tokyo, Japan',
   monthlyListeners: '142,890',
   followersCount: 14200,

@@ -23,7 +23,7 @@
     overflow: hidden;
     margin: 0;
     padding: 0;
-    background-color: #0c0d12;
+    background: linear-gradient(135deg, #2b2f36 0%, #121418 52%, #050608 100%);
     user-select: none;
   }
 
@@ -60,7 +60,7 @@
     overflow-y: auto !important;
     margin: 0 !important;
     padding: 0 !important;
-    background-color: #0c0d12 !important;
+    background: linear-gradient(135deg, #2b2f36 0%, #121418 52%, #050608 100%) !important;
     -webkit-overflow-scrolling: touch !important;
     scroll-padding-top: 110px !important;
     scroll-margin-top: 110px !important;
@@ -126,19 +126,19 @@
   -ms-overflow-style: none !important;
 }
 
-/* Glassmorphism Styles */
+/* Glassmorphism Styles - Grey-Black-Silver Gradient Theme */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(145deg, rgba(161, 168, 179, 0.11) 0%, rgba(28, 31, 38, 0.72) 48%, rgba(7, 8, 11, 0.92) 100%);
   backdrop-filter: blur(32px);
   -webkit-backdrop-filter: blur(32px);
-  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.65);
 }
 
 .glass-dock {
-  background: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(203, 213, 225, 0.13) 0%, rgba(22, 25, 31, 0.8) 100%);
   backdrop-filter: blur(40px);
   -webkit-backdrop-filter: blur(40px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(203, 213, 225, 0.2);
 }
 
 .glass-card-hover {
@@ -165,21 +165,88 @@
   transform: translateY(-2px);
 }
 
-/* Spatial Ambient Cursor Follower - Optimized with GPU acceleration (zero lag on laptops) */
+/* Minimalist Luxury Cursor (Rolls-Royce inspired: thin gliding ring + crisp center dot) */
 .spatial-cursor {
   position: fixed;
   top: 0;
   left: 0;
-  width: 260px;
-  height: 260px;
-  margin-top: -130px;
-  margin-left: -130px;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  margin-left: -16px;
   border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: transparent;
+  mix-blend-mode: difference;
   pointer-events: none;
-  opacity: 0.28;
+  opacity: 0;
   will-change: transform;
   transform: translate3d(-1000px, -1000px, 0);
-  z-index: 1;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+    width 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    height 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    margin 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    opacity 0.2s ease;
+  z-index: 9999;
+}
+
+.spatial-cursor.is-hovering {
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  margin-left: -24px;
+  border-color: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.spatial-cursor-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  transform: translate3d(-1000px, -1000px, 0);
+  transition: opacity 0.2s ease;
+  z-index: 10000;
+}
+
+/* Full-screen single-line ambient light moving around screen corners & edges */
+.fullscreen-ambient-border-light {
+  position: fixed;
+  inset: 0;
+  padding: 2.5px;
+  pointer-events: none;
+  z-index: 205;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.fullscreen-ambient-border-light::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 210deg,
+    rgba(6, 182, 212, 0.85) 245deg,
+    rgba(139, 92, 246, 0.95) 275deg,
+    rgba(244, 63, 94, 0.95) 305deg,
+    rgba(245, 158, 11, 0.9) 330deg,
+    rgba(16, 185, 129, 0.85) 350deg,
+    transparent 360deg
+  );
+  animation: spinSlow 6s linear infinite;
 }
 
 /* Keyframe Animations */

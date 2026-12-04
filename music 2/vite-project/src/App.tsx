@@ -25,6 +25,7 @@ import { AddToPlaylistModal } from './components/AddToPlaylistModal';
 import { MobileHeader } from './components/mobile/MobileHeader';
 import { MobileHomeFeed } from './components/mobile/MobileHomeFeed';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { ServerWakeBanner } from './components/ServerWakeBanner';
 import { useIsMobile } from './hooks/useIsMobile';
 import { RunningColorGlassBackground } from './components/RunningColorGlassBackground';
 
@@ -117,28 +118,44 @@ export const App: React.FC = () => {
   }, [setIsHeaderVisible, setIsScrolled]);
 
   useEffect(() => {
-    // Spatial cursor tracking effect
+    // Rolls-Royce inspired minimalist luxury cursor
     if (appSettings?.enableCursorFollower === false) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
-      const xRatio = e.clientX / window.innerWidth;
-      const yRatio = e.clientY / window.innerHeight;
-      const dynamicHue = Math.round((xRatio * 220 + yRatio * 140 + 35) % 360);
-      const dynamicColor = `hsla(${dynamicHue}, 50%, 75%, 0.3)`;
+    const ring = document.getElementById('spatial-cursor-follower');
+    const dot = document.getElementById('spatial-cursor-dot');
 
-      const follower = document.getElementById('spatial-cursor-follower');
-      if (follower) {
-        follower.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0px)`;
-        follower.style.background = dynamicColor;
+    const handleMouseMove = (e: MouseEvent) => {
+      if (ring) {
+        ring.style.opacity = '1';
+        ring.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0px)`;
+        const target = e.target as HTMLElement | null;
+        const isInteractive = Boolean(
+          target?.closest('a, button, [role="button"], input, select, textarea, .cursor-pointer')
+        );
+        ring.classList.toggle('is-hovering', isInteractive);
+      }
+      if (dot) {
+        dot.style.opacity = '1';
+        dot.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0px)`;
       }
     };
 
+    const handleMouseLeave = () => {
+      if (ring) ring.style.opacity = '0';
+      if (dot) dot.style.opacity = '0';
+    };
+
     window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseleave', handleMouseLeave);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseleave', handleMouseLeave);
+    };
   }, [appSettings?.enableCursorFollower]);
 
   return (
     <>
+      <ServerWakeBanner />
       {/* =====================================================================
           MOBILE APPLICATION SHELL (Viewport < 768px)
           No left icon rail, no desktop top pill header, no rounded outer frame.
@@ -146,7 +163,7 @@ export const App: React.FC = () => {
           Rendered strictly when isMobile is true.
           ===================================================================== */}
       {isMobile && (
-        <div id="mobile-app-shell" className="md:hidden flex flex-col w-full min-h-screen relative bg-[#07080f] text-white overflow-x-hidden">
+        <div id="mobile-app-shell" className="md:hidden flex flex-col w-full min-h-screen relative bg-gradient-to-br from-[#2b2f36] via-[#121418] to-[#050608] text-white overflow-x-hidden">
           {/* Subtle Ambient Running Color Aurora for Mobile Shell in Music View */}
           {viewMode === 'music' && (
             <RunningColorGlassBackground
@@ -159,8 +176,8 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* Top Header with Avatar, Animated Logo, MARQUEE, Search & Pill Tabs */}
-          <MobileHeader />
+          {/* Top Header (hidden on full-bleed mobile 3D Playlist page) */}
+          {!(activeView === 'home' && viewMode === 'music' && activeSubTab === 'split') && <MobileHeader />}
 
           {/* Mobile View Container */}
           <div className="w-full flex-1 flex flex-col overflow-x-hidden">
@@ -194,8 +211,8 @@ export const App: React.FC = () => {
                   {currentCategory === 'Animation' ? <AnimationHub /> : <MoviesHub />}
                 </React.Suspense>
               </div>
-            ) : activeSubTab === 'split' || activeSubTab === 'lyrics' ? (
-              <div className="w-full pt-24 px-4 pb-[calc(var(--nav-h)+var(--mini-h)+24px)] overflow-x-hidden min-h-screen">
+            ) : activeSubTab === 'split' ? (
+              <div className="w-full p-0 overflow-x-hidden min-h-screen flex flex-col">
                 <MusicGrid />
               </div>
             ) : (
@@ -214,12 +231,12 @@ export const App: React.FC = () => {
           Rendered strictly when isMobile is false.
           ===================================================================== */}
       {!isMobile && (
-        <div id="desktop-vision-shell" className="hidden md:flex h-screen w-screen overflow-hidden items-center justify-center p-3 lg:p-6 text-white select-none relative bg-[#07080f]">
-          {/* Subtle Ambient Running Color Aurora behind the VisionOS Desktop Shell */}
+        <div id="desktop-vision-shell" className="hidden md:flex h-screen w-screen overflow-hidden items-center justify-center p-3 lg:p-6 text-white select-none relative bg-gradient-to-br from-[#2b2f36] via-[#121418] to-[#050608]">
+          {/* Subtle Ambient Grey-Silver Aurora behind the VisionOS Desktop Shell */}
           {viewMode === 'music' && (
             <RunningColorGlassBackground
-              dominantColor={activeTrack?.themeColor || '#4f46e5'}
-              accentColor={activeTrack?.themeColor || '#ec4899'}
+              dominantColor={activeTrack?.themeColor || '#9ca3af'}
+              accentColor={activeTrack?.themeColor || '#4b5563'}
               albumArt={activeTrack?.albumArt}
               isPlaying={isPlayingAudio}
               intensity="subtle"
@@ -227,8 +244,13 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* Ambient Spotlight Layer */}
-          <div id="spatial-cursor-follower" className="spatial-cursor" />
+          {/* Minimalist Luxury Cursor (Rolls-Royce style) */}
+          {appSettings?.enableCursorFollower !== false && (
+            <>
+              <div id="spatial-cursor-follower" className="spatial-cursor" />
+              <div id="spatial-cursor-dot" className="spatial-cursor-dot" />
+            </>
+          )}
 
           {/* Main VisionOS Spatial Container */}
           <div className="relative flex gap-5 w-full max-w-[1560px] h-[92vh] max-h-[940px] z-10">

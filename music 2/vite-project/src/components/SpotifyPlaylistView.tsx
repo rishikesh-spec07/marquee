@@ -196,7 +196,7 @@ export const SpotifyPlaylistView: React.FC = () => {
         <p className="text-sm text-white/50 mb-6">Create or select a playlist to view its songs.</p>
         <button
           onClick={() => setActiveView('profile')}
-          className="px-6 py-2.5 rounded-full bg-[#1DB954] text-black font-bold text-sm hover:scale-105 transition"
+          className="px-6 py-2.5 rounded-full bg-gradient-to-br from-zinc-100 via-slate-300 to-zinc-400 text-black font-bold text-sm hover:scale-105 transition"
         >
           Go to My Playlists
         </button>
@@ -205,9 +205,9 @@ export const SpotifyPlaylistView: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 h-full w-full overflow-y-auto custom-scrollbar select-none text-white relative flex flex-col bg-[#121212]">
-      {/* Dynamic Spotify Gradient Banner Header */}
-      <div className="relative w-full pt-6 pb-8 px-6 md:px-8 bg-gradient-to-b from-[#1b3d2f] via-[#12281f]/80 to-[#121212] flex flex-col justify-end border-b border-white/5">
+    <div className="flex-1 h-full w-full overflow-y-auto custom-scrollbar select-none text-white relative flex flex-col bg-gradient-to-b from-[#16181c] via-[#0e1013] to-[#07080a]">
+      {/* Grey-Black-Silver Gradient Banner Header */}
+      <div className="relative w-full pt-6 pb-8 px-6 md:px-8 bg-gradient-to-br from-[#3f444d] via-[#1d2026] to-[#0b0c0f] flex flex-col justify-end border-b border-white/10">
         {/* Navigation Bar */}
         <div className="flex items-center justify-between mb-6 z-10">
           <button
@@ -262,11 +262,11 @@ export const SpotifyPlaylistView: React.FC = () => {
                     if (e.key === 'Escape') setIsEditingTitle(false);
                   }}
                   autoFocus
-                  className="text-2xl sm:text-4xl lg:text-5xl font-black bg-white/10 border border-white/30 rounded-xl px-3 py-1 text-white outline-none focus:border-[#1DB954] w-full"
+                  className="text-2xl sm:text-4xl lg:text-5xl font-black bg-white/10 border border-white/30 rounded-xl px-3 py-1 text-white outline-none focus:border-slate-300 w-full"
                 />
                 <button
                   onClick={handleSaveTitleEdit}
-                  className="px-4 py-2 rounded-xl bg-[#1DB954] text-black font-bold text-xs hover:scale-105 transition"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-zinc-100 via-slate-300 to-zinc-400 text-black font-bold text-xs hover:scale-105 transition"
                 >
                   Save
                 </button>
@@ -275,7 +275,7 @@ export const SpotifyPlaylistView: React.FC = () => {
               <div className="flex items-center gap-3 group my-1 justify-center md:justify-start">
                 <h1
                   onClick={handleStartTitleEdit}
-                  className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md truncate cursor-pointer hover:text-emerald-300 transition-colors"
+                  className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md truncate cursor-pointer hover:text-slate-300 transition-colors"
                   title="Click to rename"
                 >
                   {currentPlaylist.name}
@@ -327,13 +327,13 @@ export const SpotifyPlaylistView: React.FC = () => {
 
       {/* Main Playlist Body & Controls */}
       <div className="flex-1 px-6 md:px-8 py-6 space-y-6">
-        {/* Spotify Action Bar (Big Green Play Button, Shuffle, More) */}
+        {/* Action Bar (Silver Play Button, Shuffle, More) */}
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-5">
-            {/* Big Green Play Button */}
+            {/* Silver Play Button */}
             <button
               onClick={handleToggleMainPlay}
-              className="w-14 h-14 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center shadow-[0_8px_20px_rgba(29,185,84,0.4)] hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
+              className="w-14 h-14 rounded-full bg-gradient-to-br from-zinc-100 via-slate-300 to-zinc-400 hover:from-white hover:to-slate-300 text-black flex items-center justify-center shadow-[0_8px_20px_rgba(203,213,225,0.22)] hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
               title={isThisPlaylistPlaying ? 'Pause Playlist' : 'Play Full Playlist Back-to-Back'}
             >
               {isThisPlaylistPlaying ? (
@@ -346,7 +346,7 @@ export const SpotifyPlaylistView: React.FC = () => {
             {/* Shuffle Button */}
             <button
               onClick={handleShufflePlay}
-              className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-white/70 hover:text-emerald-400 hover:scale-105 transition cursor-pointer"
+              className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-white/70 hover:text-slate-200 hover:scale-105 transition cursor-pointer"
               title="Shuffle & Play Playlist"
             >
               <Shuffle className="w-5 h-5" />
@@ -358,7 +358,7 @@ export const SpotifyPlaylistView: React.FC = () => {
                 recommendSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                 setTimeout(() => searchInputRef.current?.focus(), 300);
               }}
-              className="px-4 py-2 rounded-full border border-white/20 hover:border-emerald-400/80 bg-white/5 hover:bg-emerald-500/10 text-xs font-bold text-white hover:text-emerald-300 flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-2 rounded-full border border-white/20 hover:border-slate-300/70 bg-white/5 hover:bg-white/10 text-xs font-bold text-white hover:text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
               title="Add more songs"
             >
               <Plus className="w-4 h-4" /> Add Songs
@@ -430,7 +430,7 @@ export const SpotifyPlaylistView: React.FC = () => {
                 recommendSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                 setTimeout(() => searchInputRef.current?.focus(), 300);
               }}
-              className="px-5 py-2 rounded-full bg-[#1DB954] text-black font-bold text-xs hover:scale-105 transition shadow-lg flex items-center gap-1.5"
+              className="px-5 py-2 rounded-full bg-gradient-to-br from-zinc-100 via-slate-300 to-zinc-400 text-black font-bold text-xs hover:scale-105 transition shadow-lg flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4 fill-black" /> Find Songs to Add
             </button>
@@ -470,13 +470,13 @@ export const SpotifyPlaylistView: React.FC = () => {
                     <div className="col-span-1 flex items-center justify-center text-xs font-semibold">
                       {isCurrentPlaying ? (
                         <div className="flex items-end gap-[2px] h-3.5">
-                          <span className="w-[3px] h-full bg-[#1DB954] rounded-full animate-bounce" />
-                          <span className="w-[3px] h-2/3 bg-[#1DB954] rounded-full animate-bounce [animation-delay:0.15s]" />
-                          <span className="w-[3px] h-4/5 bg-[#1DB954] rounded-full animate-bounce [animation-delay:0.3s]" />
+                          <span className="w-[3px] h-full bg-slate-200 rounded-full animate-bounce" />
+                          <span className="w-[3px] h-2/3 bg-slate-200 rounded-full animate-bounce [animation-delay:0.15s]" />
+                          <span className="w-[3px] h-4/5 bg-slate-200 rounded-full animate-bounce [animation-delay:0.3s]" />
                         </div>
                       ) : (
                         <>
-                          <span className={`group-hover:hidden ${isCurrentActive ? 'text-[#1DB954]' : 'text-white/50'}`}>
+                          <span className={`group-hover:hidden ${isCurrentActive ? 'text-slate-200' : 'text-white/50'}`}>
                             {idx + 1}
                           </span>
                           <Play className="w-3.5 h-3.5 fill-white text-white hidden group-hover:block ml-0.5" />
@@ -499,7 +499,7 @@ export const SpotifyPlaylistView: React.FC = () => {
                       <div className="min-w-0 flex flex-col">
                         <span
                           className={`text-xs font-bold truncate leading-tight ${
-                            isCurrentActive ? 'text-[#1DB954]' : 'text-white group-hover:text-emerald-300'
+                            isCurrentActive ? 'text-slate-200' : 'text-white group-hover:text-slate-200'
                           }`}
                         >
                           {song.title}
@@ -560,7 +560,7 @@ export const SpotifyPlaylistView: React.FC = () => {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#1DB954]" /> Recommended Songs
+                <Sparkles className="w-4 h-4 text-slate-300" /> Recommended Songs
               </h3>
               <p className="text-xs text-white/50">
                 Quickly add top tracks directly into "{currentPlaylist.name}"
@@ -576,7 +576,7 @@ export const SpotifyPlaylistView: React.FC = () => {
                 value={recommendSearch}
                 onChange={(e) => setRecommendSearch(e.target.value)}
                 placeholder="Search tracks to add..."
-                className="w-full bg-white/5 hover:bg-white/10 border border-white/10 rounded-full pl-9 pr-3 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#1DB954] transition"
+                className="w-full bg-white/5 hover:bg-white/10 border border-white/10 rounded-full pl-9 pr-3 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-slate-300/60 transition"
               />
             </div>
           </div>
@@ -620,13 +620,13 @@ export const SpotifyPlaylistView: React.FC = () => {
                       </span>
 
                       {isAlreadyAdded ? (
-                        <span className="px-3 py-1 rounded-full text-xs font-bold text-[#1DB954] border border-[#1DB954]/30 bg-[#1DB954]/10 flex items-center gap-1">
+                        <span className="px-3 py-1 rounded-full text-xs font-bold text-slate-200 border border-slate-300/30 bg-white/10 flex items-center gap-1">
                           <Check className="w-3.5 h-3.5" /> Added
                         </span>
                       ) : (
                         <button
                           onClick={() => addSongToPlaylist(currentPlaylist.id, recSong)}
-                          className="px-3.5 py-1 rounded-full text-xs font-bold border border-white/20 hover:border-[#1DB954] hover:bg-[#1DB954] hover:text-black text-white transition-all flex items-center gap-1 cursor-pointer"
+                          className="px-3.5 py-1 rounded-full text-xs font-bold border border-white/20 hover:border-slate-200 hover:bg-gradient-to-br hover:from-zinc-100 hover:to-slate-300 hover:text-black text-white transition-all flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" /> Add
                         </button>
