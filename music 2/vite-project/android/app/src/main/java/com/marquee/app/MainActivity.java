@@ -14,7 +14,8 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
 
         // Disable WebView remote debugging in release builds
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        boolean isDebuggable = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(isDebuggable);
 
         // Allow inline & programmatic media playback inside WebView (for YouTube IFrame & video player)
         if (this.bridge != null && this.bridge.getWebView() != null) {
