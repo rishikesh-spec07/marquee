@@ -82,6 +82,19 @@ export const MobileFullPlayer: React.FC = () => {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [liteMode, setLiteMode] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const el = titleRef.current;
+      if (el && el.getBoundingClientRect().height === 0) {
+        setLiteMode(true);
+        showToast('Lite mode enabled', 'info');
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [currentSong?.id]);
   const lyricsSectionRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLDivElement>(null);
 
@@ -165,22 +178,15 @@ export const MobileFullPlayer: React.FC = () => {
     <div
       ref={containerRef}
       id="mobile-fullscreen-player"
-      className="fixed inset-0 z-[100] w-full h-[100svh] overflow-y-auto overscroll-y-contain bg-[#07080f] text-white select-none"
+      className="fixed inset-0 z-[100] w-full overflow-y-auto overscroll-y-contain text-white select-none"
       style={{
+        height: 'var(--app-height, 100%)',
+        background: `linear-gradient(180deg, ${dominantBg}dd 0%, #0a0b10 55%, #07080f 100%)`,
         paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         WebkitOverflowScrolling: 'touch'
       }}
     >
-      {/* Running Color Glass Retina Engine (Fixed under mobile viewport) */}
-      <RunningColorGlassBackground
-        dominantColor={dominantBg}
-        accentColor={accentColor}
-        albumArt={currentSong.albumArt}
-        isPlaying={isPlayingAudio}
-        intensity="immersive"
-        className="fixed inset-0 -z-10"
-      />
 
       {/* =========================================================================
           SCREEN 1: NOW PLAYING VIEW (Exactly 100svh)
@@ -274,7 +280,7 @@ export const MobileFullPlayer: React.FC = () => {
         <div className="flex-1 flex items-center justify-center my-auto py-2">
           <div
             className={`aspect-square rounded-3xl overflow-hidden border border-white/20 shadow-2xl relative transition-transform ${
-              livingCover.isAnimated ? 'animate-artwork-float' : ''
+              livingCover.isAnimated && !liteMode ? 'animate-artwork-float' : ''
             }`}
             style={{
               width: 'min(100%, 48svh)',
@@ -298,7 +304,10 @@ export const MobileFullPlayer: React.FC = () => {
         {/* Song Meta (Title, Artist & Heart) */}
         <div className="flex items-center justify-between w-full pt-1 mb-2">
           <div className="flex flex-col min-w-0 pr-3">
-            <h2 className="text-xl sm:text-2xl font-black text-white truncate leading-tight tracking-tight">
+            <h2
+              ref={titleRef}
+              className="text-xl sm:text-2xl font-black text-white truncate leading-tight tracking-tight"
+            >
               {currentSong.title}
             </h2>
             <p className="text-sm font-semibold text-white/70 truncate leading-tight mt-1">
@@ -471,7 +480,8 @@ export const MobileFullPlayer: React.FC = () => {
       <div
         ref={lyricsSectionRef}
         id="mobile-lyrics-section"
-        className="w-full min-h-[100svh] px-5 py-8 flex flex-col justify-start bg-gradient-to-b from-black/40 via-[#0a0b10]/80 to-[#07080f]/95 backdrop-blur-md"
+        className="w-full px-5 py-8 flex flex-col justify-start bg-[#07080f]/95"
+        style={{ minHeight: 'var(--app-height, 100%)' }}
       >
         {/* Lyrics Toolbar */}
         <div className="flex items-center justify-between pb-4 border-b border-white/15 mb-6">

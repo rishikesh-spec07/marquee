@@ -8,6 +8,11 @@ on:
         required: true
         default: '1.0.0'
         type: string
+      debug:
+        description: 'Build a debug APK (WebView debugging enabled)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build-and-release:
@@ -68,26 +73,40 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
-      - name: Build signed release APK
+      - name: Build Android APK
         working-directory: music 2/vite-project/android
+        env:
+          IS_DEBUG: ${{ inputs.debug }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PversionName="${{ inputs.version }}" -PversionCode="${{ github.run_number }}"
+          if [ "$IS_DEBUG" = "true" ]; then
+            ./gradlew assembleDebug -PversionName="${{ inputs.version }}" -PversionCode="${{ github.run_number }}"
+          else
+            ./gradlew assembleRelease -PversionName="${{ inputs.version }}" -PversionCode="${{ github.run_number }}"
+          fi
 
-      - name: Publish signed APK to releases repository
+      - name: Publish APK to releases repository
         working-directory: music 2/vite-project/android
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           RELEASES_REPO: ${{ vars.RELEASES_REPO }}
           VERSION: ${{ inputs.version }}
+          IS_DEBUG: ${{ inputs.debug }}
         run: |
-          APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          APK_OUT="MARQUEE-v${VERSION}.apk"
+          if [ "$IS_DEBUG" = "true" ]; then
+            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+            APK_OUT="MARQUEE-v${VERSION}-debug.apk"
+            TAG="v${VERSION}-debug"
+          else
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+            APK_OUT="MARQUEE-v${VERSION}.apk"
+            TAG="v${VERSION}"
+          fi
           mv "$APK_SRC" "$APK_OUT"
           SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
-          gh release create "v${VERSION}" "$APK_OUT" \
+          gh release create "$TAG" "$APK_OUT" \
             --repo "$RELEASES_REPO" \
-            --title "MARQUEE v${VERSION}" \
+            --title "MARQUEE ${TAG}" \
             --notes "Enable Install unknown apps on Android 8+. SHA-256: ${SHA256}"
 
       - name: Clean up signing credentials
