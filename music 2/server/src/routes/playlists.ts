@@ -373,3 +373,60 @@ playlistsRouter.put('/:id/order', requireAuth, async (req: Request, res: Respons
     res.status(500).json({ error: 'Failed to reorder playlist.' });
   }
 });
+
+/**
+ * POST /playlists/import-spotify
+ * Parses a public Spotify playlist URL via Spotify's public embed page (no API key needed)
+ */
+playlistsRouter.post('/import-spotify', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawUrl = String(req.body?.url || '').trim();
+    const match = rawUrl.match(/(?:open\.spotify\.com\/playlist\/|spotify:playlist:)([a-zA-Z0-9]+)/);
+    if (!match) {
+      res.status(400).json({ error: 'Please provide a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/...).' });
+      return;
+    }
+
+    const playlistId = match[1];
+    const embedRes = await fetch(`https://open.spotify.com/embed/playlist/${playlistId}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
+    });
+
+    if (!embedRes.ok) {
+      res.status(404).json({ error: 'Could not load Spotify playlist. Make sure it is public.' });
+      return;
+    }
+
+    const html = await embedRes.text();
+    const nextDataMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!nextDataMatch) {
+      res.status(422).json({ error: 'Unable to parse Spotify playlist metadata.' });
+      return;
+    }
+
+    const nextData = JSON.parse(nextDataMatch[1]);
+    const entity = nextData?.props?.pageProps?.state?.data?.entity;
+    if (!entity || !Array.isArray(entity.trackList)) {
+      res.status(404).json({ error: 'No tracks found in this Spotify playlist.' });
+      return;
+    }
+
+    const coverArt = entity.coverArt?.sources?.[0]?.url || '';
+    const tracks = entity.trackList.map((t: any) => ({
+      title: String(t.title || 'Unknown Track').trim(),
+      artist: String(t.subtitle || 'Unknown Artist').replace(/\u00a0/g, ' ').trim(),
+      duration: Math.round(Number(t.duration || 0) / 1000),
+    }));
+
+    res.json({
+      name: String(entity.name || 'Spotify Playlist').trim(),
+      coverArt,
+      tracks,
+    });
+  } catch (err: any) {
+    console.error('[PLAYLISTS] POST /import-spotify error:', err);
+    res.status(500).json({ error: 'Failed to import Spotify playlist.' });
+  }
+});

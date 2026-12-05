@@ -3,7 +3,7 @@ import { Play, ArrowRight, ChevronDown, Heart, Plus, Loader2, RefreshCw, Sparkle
 import { useMusicStore } from '../../store/useMusicStore';
 import { MarqueeWaveLogo } from '../MarqueeWaveLogo';
 import { QuickAccessGrid } from '../QuickAccessGrid';
-import { FALLBACK_SONGS_CATALOG } from '../../services/musicService';
+import { FALLBACK_SONGS_CATALOG, getTrackFallbackArtwork } from '../../services/musicService';
 import { resolvedTracksStorage } from '../../services/resolvedTracksStorage';
 import { runBackgroundResolutionPass } from '../../services/youtubeResolver';
 import type { Song } from '../../types';
@@ -405,7 +405,9 @@ export const MobileHomeFeed: React.FC = () => {
               className="flex items-center gap-3.5 overflow-x-auto scrollbar-none snap-x snap-mandatory -mx-4 px-4 py-1"
               style={{
                 scrollbarWidth: 'none',
-                msOverflowStyle: 'none'
+                msOverflowStyle: 'none',
+                WebkitOverflowScrolling: 'touch',
+                contain: 'layout'
               }}
             >
               {shelf.songs.map((song) => {
@@ -432,12 +434,13 @@ export const MobileHomeFeed: React.FC = () => {
                       }`}
                     >
                       <img
-                        src={song.albumArt}
+                        src={song.albumArt || getTrackFallbackArtwork(song.title, song.artist)}
                         alt={song.title}
-                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                         onError={(e) => {
-                          e.currentTarget.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80';
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = getTrackFallbackArtwork(song.title, song.artist);
                         }}
                       />
 

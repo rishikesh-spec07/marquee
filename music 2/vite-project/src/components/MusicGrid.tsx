@@ -43,6 +43,8 @@ export const MusicGrid: React.FC = () => {
   const stage3DRef = useRef<HTMLDivElement>(null);
   const touchStartXRef = useRef<number | null>(null);
   const mouseStartXRef = useRef<number | null>(null);
+  const didDrag3DRef = useRef(false);
+  const play3DTimerRef = useRef<number | null>(null);
   const wheelLockRef = useRef<number>(0);
   const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -279,6 +281,21 @@ export const MusicGrid: React.FC = () => {
 
   // Home hero cover: always show the user's most played song (deterministic, never random on reload)
   const heroBannerSong = useMemo(() => {
+    const enrichFromCatalog = (candidate: Song): Song => {
+      const match = filteredSongs.find(
+        (s) =>
+          (candidate.canonicalTrackId && s.canonicalTrackId === candidate.canonicalTrackId) ||
+          s.id === candidate.id ||
+          (candidate.title && s.title.toLowerCase() === candidate.title.toLowerCase())
+      );
+      if (!match) return candidate;
+      return {
+        ...candidate,
+        albumArt: match.albumArt || candidate.albumArt,
+        youtubeId: match.youtubeId || candidate.youtubeId
+      };
+    };
+
     try {
       const rawCounts = localStorage.getItem('marquee_song_play_counts_v1');
       if (rawCounts) {
@@ -286,14 +303,14 @@ export const MusicGrid: React.FC = () => {
         const entries = Object.values(countsMap).filter((e) => e && e.song && (e.count > 0 || e.seconds > 0));
         if (entries.length > 0) {
           entries.sort((a, b) => (b.count - a.count) || (b.seconds - a.seconds));
-          return entries[0].song;
+          return enrichFromCatalog(entries[0].song);
         }
       }
       const rawRecent = localStorage.getItem('recently_played');
       if (rawRecent) {
         const recent: Song[] = JSON.parse(rawRecent);
         if (Array.isArray(recent) && recent.length > 0 && recent[0]?.title) {
-          return recent[0];
+          return enrichFromCatalog(recent[0]);
         }
       }
     } catch {}
@@ -321,24 +338,33 @@ export const MusicGrid: React.FC = () => {
           className="relative w-full flex flex-col justify-between items-center text-center px-6 pt-[108px] pb-6 md:px-16 select-none shrink-0"
         >
           {/* Hero Ambient Cover Backdrop stretched across 100% of Page 1 */}
-          {activePreview.albumArt && (
-            <div className="absolute inset-0 pointer-events-none -z-10 overflow-hidden">
-              <img
-                key={activePreview.id}
-                src={activePreview.albumArt}
-                alt={activePreview.title || ''}
-                className="w-full h-full object-cover object-center brightness-[0.6] transition-all duration-700 animate-in fade-in scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d12] via-black/25 to-black/85" />
-              <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-transparent to-black/85" />
-            </div>
-          )}
+          <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+            <img
+              key={activePreview.id}
+              src={activePreview.albumArt || getTrackFallbackArtwork(activePreview.title, activePreview.artist)}
+              alt={activePreview.title || ''}
+              decoding="async"
+              onError={(e) => {
+                const target = e.currentTarget;
+                const ytId = activePreview.youtubeId || (activePreview.id?.startsWith('youtube:') ? activePreview.id.slice(8) : null);
+                if (ytId && !target.src.includes('ytimg.com')) {
+                  target.src = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+                  return;
+                }
+                target.onerror = null;
+                target.src = getTrackFallbackArtwork(activePreview.title, activePreview.artist);
+              }}
+              className="w-full h-full object-cover object-center brightness-[0.6] transition-all duration-700 animate-in fade-in scale-105"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d12] via-black/25 to-black/85" />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-transparent to-black/85" />
+          </div>
 
           {/* Invisible spacer to balance vertical flex centering */}
-          <div className="w-full h-2" />
+          <div className="relative z-10 w-full h-2" />
 
           {/* Centered Hero Content */}
-          <div className="max-w-4xl flex flex-col items-center my-auto animate-in fade-in duration-300">
+          <div className="relative z-10 max-w-4xl flex flex-col items-center my-auto animate-in fade-in duration-300">
             <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)] text-center mb-3 leading-tight">
               {activePreview.title}
             </h1>
@@ -726,6 +752,7 @@ export const MusicGrid: React.FC = () => {
                     contain: 'layout paint'
                   }}
                   onMouseDown={(e) => {
+                    didDrag3DRef.current = false;
                     mouseStartXRef.current = e.clientX;
                   }}
                   onMouseUp={(e) => {
@@ -733,13 +760,18 @@ export const MusicGrid: React.FC = () => {
                     const deltaX = e.clientX - mouseStartXRef.current;
                     mouseStartXRef.current = null;
                     if (Math.abs(deltaX) < 35) return;
+                    didDrag3DRef.current = true;
                     const nextIdx =
                       deltaX < 0
                         ? (focused3DIndex + 1) % playlist3DSongs.length
                         : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
                     setFocused3DIndex(nextIdx);
                     if (active3DPlaylist) {
-                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                      if (play3DTimerRef.current) window.clearTimeout(play3DTimerRef.current);
+                      const playlistSnapshot = { ...active3DPlaylist, songs: playlist3DSongs };
+                      play3DTimerRef.current = window.setTimeout(() => {
+                        playPlaylist(playlistSnapshot, nextIdx);
+                      }, 220);
                     }
                   }}
                   onMouseLeave={() => {
@@ -750,7 +782,7 @@ export const MusicGrid: React.FC = () => {
                     const delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : 0;
                     if (Math.abs(delta) < 18) return;
                     const now = Date.now();
-                    if (now - wheelLockRef.current < 320) return;
+                    if (now - wheelLockRef.current < 220) return;
                     wheelLockRef.current = now;
                     const nextIdx =
                       delta > 0
@@ -758,10 +790,15 @@ export const MusicGrid: React.FC = () => {
                         : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
                     setFocused3DIndex(nextIdx);
                     if (active3DPlaylist) {
-                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                      if (play3DTimerRef.current) window.clearTimeout(play3DTimerRef.current);
+                      const playlistSnapshot = { ...active3DPlaylist, songs: playlist3DSongs };
+                      play3DTimerRef.current = window.setTimeout(() => {
+                        playPlaylist(playlistSnapshot, nextIdx);
+                      }, 220);
                     }
                   }}
                   onTouchStart={(e) => {
+                    didDrag3DRef.current = false;
                     touchStartXRef.current = e.touches[0]?.clientX ?? null;
                   }}
                   onTouchEnd={(e) => {
@@ -770,13 +807,18 @@ export const MusicGrid: React.FC = () => {
                     const deltaX = endX - touchStartXRef.current;
                     touchStartXRef.current = null;
                     if (Math.abs(deltaX) < 35) return;
+                    didDrag3DRef.current = true;
                     const nextIdx =
                       deltaX < 0
                         ? (focused3DIndex + 1) % playlist3DSongs.length
                         : (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
                     setFocused3DIndex(nextIdx);
                     if (active3DPlaylist) {
-                      playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, nextIdx);
+                      if (play3DTimerRef.current) window.clearTimeout(play3DTimerRef.current);
+                      const playlistSnapshot = { ...active3DPlaylist, songs: playlist3DSongs };
+                      play3DTimerRef.current = window.setTimeout(() => {
+                        playPlaylist(playlistSnapshot, nextIdx);
+                      }, 220);
                     }
                   }}
                 >
@@ -785,7 +827,11 @@ export const MusicGrid: React.FC = () => {
                       const prevIdx = (focused3DIndex - 1 + playlist3DSongs.length) % playlist3DSongs.length;
                       setFocused3DIndex(prevIdx);
                       if (active3DPlaylist && playlist3DSongs.length > 1) {
-                        playPlaylist({ ...active3DPlaylist, songs: playlist3DSongs }, prevIdx);
+                        if (play3DTimerRef.current) window.clearTimeout(play3DTimerRef.current);
+                        const playlistSnapshot = { ...active3DPlaylist, songs: playlist3DSongs };
+                        play3DTimerRef.current = window.setTimeout(() => {
+                          playPlaylist(playlistSnapshot, prevIdx);
+                        }, 220);
                       }
                     }}
                     className="hidden sm:flex absolute left-1 md:left-4 z-30 w-10 h-10 rounded-full bg-black/60 hover:bg-white/20 border border-white/20 items-center justify-center text-white transition cursor-pointer"
@@ -796,7 +842,7 @@ export const MusicGrid: React.FC = () => {
 
                   <div
                     className={`relative w-full flex items-center justify-center ${
-                      is3DFullScreen ? 'h-[320px] sm:h-[360px] md:h-[400px]' : 'h-[260px] sm:h-[290px] md:h-[320px]'
+                      is3DFullScreen ? 'h-[340px] sm:h-[390px] md:h-[440px]' : 'h-[280px] sm:h-[320px] md:h-[350px]'
                     }`}
                     style={{ transformStyle: isNarrowScreen ? 'flat' : 'preserve-3d' }}
                   >
@@ -809,10 +855,11 @@ export const MusicGrid: React.FC = () => {
                       }
 
                       const maxVisible = isNarrowScreen ? 2 : 3;
+                      if (Math.abs(offset) > maxVisible + 1) return null;
                       const isHidden = Math.abs(offset) > maxVisible;
 
                       const isCenter = offset === 0;
-                      const stepX = isNarrowScreen ? 82 : is3DFullScreen ? 235 : 195;
+                      const stepX = isNarrowScreen ? 92 : is3DFullScreen ? 255 : 210;
                       const translateX = offset * stepX;
                       const translateZ = isCenter ? 80 : -Math.abs(offset) * 95;
                       const rotateY = offset * -22;
@@ -823,6 +870,10 @@ export const MusicGrid: React.FC = () => {
                         <div
                           key={`${song.id}-${idx}`}
                           onClick={() => {
+                            if (didDrag3DRef.current) {
+                              didDrag3DRef.current = false;
+                              return;
+                            }
                             if (isHidden) return;
                             setFocused3DIndex(idx);
                             if (active3DPlaylist) {
@@ -834,17 +885,20 @@ export const MusicGrid: React.FC = () => {
                               ? `translate3d(${translateX}px, 0px, 0px) scale(${scale})`
                               : `translate3d(${translateX}px, 0px, ${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
                             opacity,
+                            visibility: isHidden ? 'hidden' : 'visible',
                             pointerEvents: isHidden ? 'none' : 'auto',
                             zIndex: 20 - Math.abs(offset),
-                            willChange: 'transform, opacity',
+                            willChange: isHidden ? 'auto' : 'transform, opacity',
                             backfaceVisibility: 'hidden',
                             WebkitBackfaceVisibility: 'hidden',
-                            transition: 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease'
+                            transition: isHidden
+                              ? 'none'
+                              : 'transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease'
                           }}
                           className={`absolute rounded-2xl overflow-hidden cursor-pointer select-none ${
                             is3DFullScreen
-                              ? 'w-60 h-64 sm:w-72 sm:h-72 md:w-80 md:h-80 lg:w-[350px] lg:h-[350px]'
-                              : 'w-48 h-52 sm:w-60 sm:h-64 md:w-68 md:h-68'
+                              ? 'w-64 h-68 sm:w-80 sm:h-80 md:w-[360px] md:h-[360px] lg:w-[390px] lg:h-[390px]'
+                              : 'w-56 h-60 sm:w-64 sm:h-68 md:w-72 md:h-72'
                           } ${
                             isCenter ? 'ring-2 ring-slate-200/80 shadow-2xl' : 'ring-1 ring-white/20 shadow-md'
                           }`}

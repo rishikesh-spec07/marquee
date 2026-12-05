@@ -226,8 +226,7 @@ CREATE TABLE IF NOT EXISTS watchlist (
   release_year VARCHAR(10) DEFAULT '',
   added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_user_tmdb (user_id, tmdb_id, media_type),
-  INDEX idx_user_added (user_id, added_at DESC),
-  CONSTRAINT fk_watchlist_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  INDEX idx_user_added (user_id, added_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS watch_progress (
@@ -243,8 +242,7 @@ CREATE TABLE IF NOT EXISTS watch_progress (
   duration_seconds INT NOT NULL DEFAULT 0,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_user_progress (user_id, tmdb_id, media_type, season, episode),
-  INDEX idx_user_updated (user_id, updated_at DESC),
-  CONSTRAINT fk_progress_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  INDEX idx_user_updated (user_id, updated_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS content_sources (

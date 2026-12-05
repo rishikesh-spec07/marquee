@@ -8,6 +8,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "apply-schema": "node scripts/apply-schema.mjs",
     "generate-secrets": "node scripts/generateSecrets.js",
     "test": "node scripts/runTests.js memory",
     "test:memory": "node scripts/runTests.js memory",

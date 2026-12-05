@@ -655,7 +655,7 @@ export class MusicPlayerCore {
         cleanup();
         console.error(`[YouTube] Timed out waiting for PLAYING confirmation for "${track.title}" (${videoId})`);
         resolve(false);
-      }, 14000);
+      }, 7000);
 
       try {
         if (this.currentLoadedVideoId === videoId) {
@@ -742,6 +742,46 @@ export class MusicPlayerCore {
     });
   }
 
+  private updateMediaSession(track: Song, isPlaying: boolean) {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title || 'Unknown Track',
+        artist: track.artist || 'Unknown Artist',
+        album: track.album || 'MARQUEE',
+        artwork: track.albumArt
+          ? [{ src: track.albumArt, sizes: '512x512', type: 'image/jpeg' }]
+          : []
+      });
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => this.togglePlay());
+      navigator.mediaSession.setActionHandler('pause', () => this.togglePlay());
+      navigator.mediaSession.setActionHandler('previoustrack', () => useMusicStore.getState().playPrev());
+      navigator.mediaSession.setActionHandler('nexttrack', () => useMusicStore.getState().playNext());
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number') this.seekTo(details.seekTime);
+      });
+
+      if (!(window as any).__marqueeVisibilityHooked) {
+        (window as any).__marqueeVisibilityHooked = true;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden' && this.isPlaying) {
+            try {
+              navigator.mediaSession.playbackState = 'playing';
+              if (this.isUsingYt && this.ytPlayer && typeof this.ytPlayer.playVideo === 'function') {
+                setTimeout(() => {
+                  if (this.isPlaying) {
+                    try { this.ytPlayer.playVideo(); } catch {}
+                  }
+                }, 150);
+              }
+            } catch {}
+          }
+        });
+      }
+    } catch {}
+  }
+
   /**
    * The Single Authoritative Playback Function.
    * Guarantees cancellation of previous requests, validated source resolution,
@@ -768,6 +808,7 @@ export class MusicPlayerCore {
     }
 
     console.log(`[Playback] Starting request #${requestId} for "${track.title}" by ${track.artist}`);
+    this.updateMediaSession(track, true);
 
     // Update store to resolving; duration starts at 0 (NEVER FAKED)
     useMusicStore.setState({

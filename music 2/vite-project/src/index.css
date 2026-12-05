@@ -11,6 +11,27 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
+/* Eliminate 300ms tap delay and tap highlight flash on mobile/iOS */
+button, a, [role="button"], input, select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* iOS Safari / WebKit GPU & scroll performance optimizations */
+@supports (-webkit-touch-callout: none) {
+  html, body {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Cap heavy backdrop-filter blurs on iOS to prevent scroll/animation lag */
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl {
+    -webkit-backdrop-filter: blur(12px) !important;
+    backdrop-filter: blur(12px) !important;
+  }
+}
+
 /* =========================================================================
    DESKTOP & TABLET RULES (min-width: 768px)
    Keeps existing VisionOS fixed container and inner scrolling.

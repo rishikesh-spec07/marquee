@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { getTrackFallbackArtwork } from '../../services/musicService';
 import {
   ChevronDown,
   Plus,
@@ -164,10 +165,11 @@ export const MobileFullPlayer: React.FC = () => {
     <div
       ref={containerRef}
       id="mobile-fullscreen-player"
-      className="fixed inset-0 z-[100] w-full h-[100svh] overflow-y-auto bg-[#07080f] text-white select-none scroll-smooth"
+      className="fixed inset-0 z-[100] w-full h-[100svh] overflow-y-auto overscroll-y-contain bg-[#07080f] text-white select-none"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)'
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        WebkitOverflowScrolling: 'touch'
       }}
     >
       {/* Running Color Glass Retina Engine (Fixed under mobile viewport) */}
@@ -281,11 +283,13 @@ export const MobileFullPlayer: React.FC = () => {
             }}
           >
             <img
-              src={currentSong.albumArt}
+              src={currentSong.albumArt || getTrackFallbackArtwork(currentSong.title, currentSong.artist)}
               alt={currentSong.title}
+              decoding="async"
               className="w-full h-full object-cover"
               onError={(e) => {
-                e.currentTarget.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80';
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = getTrackFallbackArtwork(currentSong.title, currentSong.artist);
               }}
             />
           </div>
@@ -467,7 +471,7 @@ export const MobileFullPlayer: React.FC = () => {
       <div
         ref={lyricsSectionRef}
         id="mobile-lyrics-section"
-        className="w-full min-h-[100svh] px-5 py-8 flex flex-col justify-start bg-gradient-to-b from-[#0a0b10] via-[#101118] to-[#0a0b10]"
+        className="w-full min-h-[100svh] px-5 py-8 flex flex-col justify-start bg-gradient-to-b from-black/40 via-[#0a0b10]/80 to-[#07080f]/95 backdrop-blur-md"
       >
         {/* Lyrics Toolbar */}
         <div className="flex items-center justify-between pb-4 border-b border-white/15 mb-6">
@@ -525,7 +529,7 @@ export const MobileFullPlayer: React.FC = () => {
             <span className="text-xs">Loading lyrics...</span>
           </div>
         ) : trackLyrics?.lines && trackLyrics.lines.length > 0 ? (
-          <div className="flex flex-col gap-6 py-6 pb-24">
+          <div className="flex flex-col gap-6 py-6 pb-32">
             {trackLyrics.lines.map((line: LyricLine, index: number) => {
               const isActive = trackLyrics.type === 'synced' && index === activeLyricIdx;
               return (

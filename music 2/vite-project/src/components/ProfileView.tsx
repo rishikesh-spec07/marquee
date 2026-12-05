@@ -82,6 +82,65 @@ export const ProfileView: React.FC = () => {
   // Tabs State
   const [activeTab, setActiveTab] = useState<'overview' | 'create-playlist' | 'edit-playlist' | 'liked-songs'>('overview');
   const [editingPlaylistId, setEditingPlaylistId] = useState<string | null>(null);
+
+  // Spotify Sync Modal State
+  const [showSpotifyModal, setShowSpotifyModal] = useState(false);
+  const [spotifyUrl, setSpotifyUrl] = useState('');
+  const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
+
+  const handleSyncSpotifyPlaylist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = spotifyUrl.trim();
+    if (!trimmed) return;
+    setIsSyncingSpotify(true);
+    try {
+      const res = await fetch('/api/playlists/import-spotify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmed })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to import Spotify playlist', 'alert');
+        return;
+      }
+
+      const { addPlaylist, addSongToPlaylist } = useMusicStore.getState();
+      const createdId = addPlaylist(data.name || 'Spotify Playlist');
+      if (!createdId) {
+        showToast('Could not create playlist', 'alert');
+        return;
+      }
+
+      const tracks: Array<{ title: string; artist: string; duration: number }> = data.tracks || [];
+      let addedCount = 0;
+      for (let i = 0; i < tracks.length; i++) {
+        const t = tracks[i];
+        const catalogMatch = songsCatalog.find(
+          (s) => s.title.toLowerCase() === t.title.toLowerCase()
+        );
+        const songObj = catalogMatch || {
+          id: `spotify-${Date.now()}-${i}`,
+          title: t.title,
+          artist: t.artist,
+          album: data.name || 'Spotify Import',
+          albumArt: '',
+          duration: t.duration || 0,
+          themeColor: '#1DB954'
+        };
+        await addSongToPlaylist(createdId, songObj as any);
+        addedCount++;
+      }
+
+      showToast(`Synced ${addedCount} tracks from "${data.name}"!`, 'check');
+      setSpotifyUrl('');
+      setShowSpotifyModal(false);
+    } catch {
+      showToast('Network error while syncing Spotify playlist', 'alert');
+    } finally {
+      setIsSyncingSpotify(false);
+    }
+  };
   
   // Create Playlist State
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -214,7 +273,17 @@ export const ProfileView: React.FC = () => {
 
           {activeTab === 'overview' && (
             <button
-              onClick={() => setIsEditing(!isEditing)}
+              onClick={() => {
+                if (isEditing) {
+                  handleSaveProfile();
+                } else {
+                  setEditName(userProfile.name);
+                  setEditBio(userProfile.bio || userProfile.tagline || '');
+                  setEditLocation(userProfile.location || 'Global');
+                  setAvatarUrl(userProfile.avatarUrl);
+                  setIsEditing(true);
+                }
+              }}
               className={`px-3 py-1.5 sm:px-4 sm:py-1.5 rounded-full border text-xs font-semibold transition flex items-center gap-1.5 shadow-md shrink-0 cursor-pointer ${
                 isEditing ? 'text-black border-transparent shadow-md' : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
               }`}
@@ -240,7 +309,7 @@ export const ProfileView: React.FC = () => {
       </div>
 
       {activeTab === 'create-playlist' && (
-        <div className="flex-1 flex flex-col items-center justify-center p-12 bg-[#0c0d12]/60 backdrop-blur-3xl border border-white/5 rounded-[40px] shadow-2xl min-h-[450px] relative overflow-hidden animate-in fade-in zoom-in-95 duration-500">
+        <div className="flex-1 flex flex-col items-center justify-center p-12 bg-[#0c0d12]/80 backdrop-blur-md border border-white/5 rounded-[40px] shadow-2xl min-h-[450px] relative overflow-hidden animate-in fade-in zoom-in-95 duration-500">
           <div className="absolute -top-32 -right-32 w-72 h-72 bg-gradient-to-br from-[#0EEBAA]/20 to-[#0EA5E9]/10 rounded-full blur-[80px] pointer-events-none" />
           <div className="absolute -bottom-32 -left-32 w-72 h-72 rounded-full blur-[80px] pointer-events-none opacity-20" style={{ backgroundColor: artistColor }} />
 
@@ -580,6 +649,13 @@ export const ProfileView: React.FC = () => {
                 <span className="w-1.5 h-4 rounded-full inline-block shadow-sm" style={{ backgroundColor: artistColor }} />
                 <h3 className="text-xl font-bold text-white tracking-tight">My playlists</h3>
               </div>
+              <button
+                onClick={() => setShowSpotifyModal(true)}
+                className="px-3.5 py-1.5 rounded-full bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/40 text-[#1DB954] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Sync Spotify</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -605,6 +681,20 @@ export const ProfileView: React.FC = () => {
                       )}
 
                       <div className="absolute inset-0 bg-black/30 group-hover:bg-black/50 transition-colors duration-300" />
+
+                      {/* Delete Playlist Button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          useMusicStore.getState().removePlaylist(playlist.id);
+                          showToast(`Deleted "${playlist.name}"`, 'info');
+                        }}
+                        className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-black/70 hover:bg-rose-500/80 border border-white/15 flex items-center justify-center text-white/75 hover:text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
+                        title="Delete playlist"
+                        aria-label={`Delete ${playlist.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
 
                       {/* Hover Overlay with #0F969C Play Button */}
                       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-3">
@@ -694,9 +784,62 @@ export const ProfileView: React.FC = () => {
 
       </div>
 
+      {/* SPOTIFY SYNC MODAL */}
+      {showSpotifyModal && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => !isSyncingSpotify && setShowSpotifyModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#13151d] border border-white/15 rounded-3xl p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-white">Sync Spotify Playlist</h3>
+              <button
+                onClick={() => !isSyncingSpotify && setShowSpotifyModal(false)}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-white/60">
+              Paste any public Spotify playlist link to transfer its tracks into your MARQUEE library.
+            </p>
+            <form onSubmit={handleSyncSpotifyPlaylist} className="space-y-4">
+              <input
+                type="url"
+                required
+                value={spotifyUrl}
+                onChange={(e) => setSpotifyUrl(e.target.value)}
+                placeholder="https://open.spotify.com/playlist/..."
+                className="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954]"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isSyncingSpotify}
+                  onClick={() => setShowSpotifyModal(false)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSyncingSpotify || !spotifyUrl.trim()}
+                  className="px-5 py-2 rounded-xl bg-[#1DB954] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {isSyncingSpotify ? 'Syncing...' : 'Import Playlist'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* FIXED EDIT PROFILE BOTTOM BAR */}
       {isEditing && activeTab === 'overview' && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#191B24]/95 backdrop-blur-xl border border-white/15 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-4 text-xs max-w-xl w-[90%] md:w-auto animate-in slide-in-from-bottom-5 duration-300">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] bg-[#191B24]/95 backdrop-blur-xl border border-white/15 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-4 text-xs max-w-xl w-[90%] md:w-auto animate-in slide-in-from-bottom-5 duration-300">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${artistColor}25` }}>
               <Edit3 className="w-4 h-4" style={{ color: artistColor }} />
