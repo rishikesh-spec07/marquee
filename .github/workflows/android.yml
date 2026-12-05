@@ -33,7 +33,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;37.0.0'
+          packages: 'platform-tools'
+
+      - name: List available Android SDK platforms and build-tools
+        run: sdkmanager --list | grep -E "platforms;|build-tools;" || true
 
       - name: Install web dependencies
         working-directory: music 2/vite-project
