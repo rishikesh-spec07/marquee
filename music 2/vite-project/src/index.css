@@ -17,6 +17,16 @@ button, a, [role="button"], input, select {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Lite mode: zero decorative animations or heavy GPU blurs */
+body.marquee-lite *,
+body.marquee-lite *::before,
+body.marquee-lite *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* iOS Safari / WebKit GPU & scroll performance optimizations */
 @supports (-webkit-touch-callout: none) {
   html, body {

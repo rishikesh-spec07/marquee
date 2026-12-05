@@ -7,6 +7,15 @@ import { initCapacitorNative } from './services/capacitorInit';
 initCapacitorNative();
 
 if (typeof window !== 'undefined') {
+  try {
+    const isNative = Boolean((window as any).Capacitor?.isNativePlatform?.());
+    const storedLite = localStorage.getItem('marquee_lite_mode');
+    const liteEnabled = storedLite !== null ? storedLite === 'true' : isNative;
+    if (liteEnabled) {
+      document.body.classList.add('marquee-lite');
+    }
+  } catch {}
+
   let rafId = 0;
   const updateAppHeight = () => {
     if (rafId) cancelAnimationFrame(rafId);
