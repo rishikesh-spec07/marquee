@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import compression from 'compression';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -22,6 +23,7 @@ import { userRouter } from './routes/user.js';
 import { initTrackRefreshScheduler } from './services/youtubeRefreshService.js';
 
 export const app = express();
+app.use(compression());
 
 // Basic Security Headers via Helmet
 app.use(

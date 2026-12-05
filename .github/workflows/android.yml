@@ -72,7 +72,7 @@ jobs:
         working-directory: music 2/vite-project/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PversionName="${{ inputs.version }}" -PversionCode="${{ github.run_number }}"
 
       - name: Publish signed APK to releases repository
         working-directory: music 2/vite-project/android

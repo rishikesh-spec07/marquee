@@ -761,24 +761,6 @@ export class MusicPlayerCore {
       navigator.mediaSession.setActionHandler('seekto', (details) => {
         if (typeof details.seekTime === 'number') this.seekTo(details.seekTime);
       });
-
-      if (!(window as any).__marqueeVisibilityHooked) {
-        (window as any).__marqueeVisibilityHooked = true;
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'hidden' && this.isPlaying) {
-            try {
-              navigator.mediaSession.playbackState = 'playing';
-              if (this.isUsingYt && this.ytPlayer && typeof this.ytPlayer.playVideo === 'function') {
-                setTimeout(() => {
-                  if (this.isPlaying) {
-                    try { this.ytPlayer.playVideo(); } catch {}
-                  }
-                }, 150);
-              }
-            } catch {}
-          }
-        });
-      }
     } catch {}
   }
 
