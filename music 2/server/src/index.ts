@@ -24,6 +24,7 @@ import { userRouter } from './routes/user.js';
 import { initTrackRefreshScheduler } from './services/youtubeRefreshService.js';
 
 export const app = express();
+app.disable('x-powered-by');
 app.use(compression());
 
 // Basic Security Headers via Helmet
@@ -31,6 +32,7 @@ app.use(
   helmet({
     contentSecurityPolicy: false, // Vite/HMR and iframe streaming
     crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
 
