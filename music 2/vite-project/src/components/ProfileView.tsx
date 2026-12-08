@@ -85,8 +85,80 @@ export const ProfileView: React.FC = () => {
 
   // Spotify Sync Modal State
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
+  const [spotifyTab, setSpotifyTab] = useState<'url' | 'file'>('url');
   const [spotifyUrl, setSpotifyUrl] = useState('');
+  const [spotifyPasteText, setSpotifyPasteText] = useState('');
+  const [spotifyCustomName, setSpotifyCustomName] = useState('Imported Playlist');
   const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
+
+  const parseImportedTracks = (raw: string): Array<{ title: string; artist: string; album?: string; duration?: number }> => {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const json = JSON.parse(trimmed);
+        const list = Array.isArray(json) ? json : (json.playlists?.[0]?.items || json.items || json.tracks || []);
+        return list
+          .map((entry: any) => {
+            const t = entry.track || entry.item || entry;
+            const title = t.trackName || t.name || t.title || '';
+            const artist = t.artistName || t.artist || (Array.isArray(t.artists) ? t.artists.map((a: any) => a.name).join(', ') : 'Unknown Artist');
+            return title ? { title: String(title).trim(), artist: String(artist).trim(), album: t.albumName || '' } : null;
+          })
+          .filter(Boolean);
+      } catch {}
+    }
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out: Array<{ title: string; artist: string }> = [];
+    for (const line of lines) {
+      if (/^track name,/i.test(line)) continue;
+      if (line.includes(',') && !line.includes(' - ')) {
+        const parts = line.split(',').map((p) => p.replace(/^"|"$/g, '').trim());
+        if (parts[0]) out.push({ title: parts[0], artist: parts[1] || 'Unknown Artist' });
+      } else if (line.includes(' - ')) {
+        const [artist, ...rest] = line.split(' - ');
+        const title = rest.join(' - ').trim();
+        if (title) out.push({ title, artist: artist.trim() || 'Unknown Artist' });
+      } else {
+        out.push({ title: line, artist: 'Unknown Artist' });
+      }
+    }
+    return out;
+  };
+
+  const handleImportParsedTracks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseImportedTracks(spotifyPasteText);
+    if (parsed.length === 0) {
+      showToast('No tracks found to import', 'alert');
+      return;
+    }
+    setIsSyncingSpotify(true);
+    try {
+      const { addPlaylist, addSongToPlaylist } = useMusicStore.getState();
+      const createdId = addPlaylist(spotifyCustomName.trim() || 'Imported Playlist');
+      if (!createdId) return;
+      for (let i = 0; i < parsed.length; i++) {
+        const t = parsed[i];
+        const catalogMatch = songsCatalog.find((s) => s.title.toLowerCase() === t.title.toLowerCase());
+        const songObj = catalogMatch || {
+          id: `spotify-${Date.now()}-${i}`,
+          title: t.title,
+          artist: t.artist,
+          album: t.album || spotifyCustomName || 'Spotify Import',
+          albumArt: '',
+          duration: t.duration || 0,
+          themeColor: '#1DB954'
+        };
+        await addSongToPlaylist(createdId, songObj as any);
+      }
+      showToast(`Imported ${parsed.length} tracks!`, 'check');
+      setSpotifyPasteText('');
+      setShowSpotifyModal(false);
+    } finally {
+      setIsSyncingSpotify(false);
+    }
+  };
 
   const handleSyncSpotifyPlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -795,7 +867,7 @@ export const ProfileView: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-white">Sync Spotify Playlist</h3>
+              <h3 className="text-lg font-black text-white">Import from Spotify</h3>
               <button
                 onClick={() => !isSyncingSpotify && setShowSpotifyModal(false)}
                 className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70"
@@ -803,36 +875,104 @@ export const ProfileView: React.FC = () => {
                 ✕
               </button>
             </div>
-            <p className="text-xs text-white/60">
-              Paste any public Spotify playlist link to transfer its tracks into your MARQUEE library.
-            </p>
-            <form onSubmit={handleSyncSpotifyPlaylist} className="space-y-4">
-              <input
-                type="url"
-                required
-                value={spotifyUrl}
-                onChange={(e) => setSpotifyUrl(e.target.value)}
-                placeholder="https://open.spotify.com/playlist/..."
-                className="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954]"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={isSyncingSpotify}
-                  onClick={() => setShowSpotifyModal(false)}
-                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSyncingSpotify || !spotifyUrl.trim()}
-                  className="px-5 py-2 rounded-xl bg-[#1DB954] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50 cursor-pointer"
-                >
-                  {isSyncingSpotify ? 'Syncing...' : 'Import Playlist'}
-                </button>
-              </div>
-            </form>
+            <div className="flex gap-2 border-b border-white/10 pb-2">
+              <button
+                type="button"
+                onClick={() => setSpotifyTab('url')}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  spotifyTab === 'url' ? 'bg-[#1DB954] text-black' : 'bg-white/10 text-white/70'
+                }`}
+              >
+                Playlist Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setSpotifyTab('file')}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  spotifyTab === 'file' ? 'bg-[#1DB954] text-black' : 'bg-white/10 text-white/70'
+                }`}
+              >
+                Import File / Paste
+              </button>
+            </div>
+            {spotifyTab === 'url' ? (
+              <>
+                <p className="text-xs text-white/60">
+                  Paste any public Spotify playlist link to transfer its tracks into your MARQUEE library.
+                </p>
+                <form onSubmit={handleSyncSpotifyPlaylist} className="space-y-4">
+                  <input
+                    type="url"
+                    required
+                    value={spotifyUrl}
+                    onChange={(e) => setSpotifyUrl(e.target.value)}
+                    placeholder="https://open.spotify.com/playlist/..."
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954]"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={isSyncingSpotify}
+                      onClick={() => setShowSpotifyModal(false)}
+                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSyncingSpotify || !spotifyUrl.trim()}
+                      className="px-5 py-2 rounded-xl bg-[#1DB954] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSyncingSpotify ? 'Syncing...' : 'Import Playlist'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <form onSubmit={handleImportParsedTracks} className="space-y-3">
+                <p className="text-xs text-white/60">
+                  Works without Spotify login: upload a Spotify export (<code className="text-white/80">Playlist1.json</code> / CSV) or paste <code className="text-white/80">Artist - Title</code> lines.
+                </p>
+                <input
+                  type="text"
+                  value={spotifyCustomName}
+                  onChange={(e) => setSpotifyCustomName(e.target.value)}
+                  placeholder="Playlist name"
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954]"
+                />
+                <input
+                  type="file"
+                  accept=".json,.csv,.txt"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setSpotifyPasteText(await file.text());
+                      setSpotifyCustomName(file.name.replace(/\.[^.]+$/, ''));
+                    }
+                  }}
+                  className="block w-full text-xs text-white/70 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-white/10 file:text-white hover:file:bg-white/20"
+                />
+                <textarea
+                  rows={4}
+                  value={spotifyPasteText}
+                  onChange={(e) => setSpotifyPasteText(e.target.value)}
+                  placeholder={"Arijit Singh - Kesariya\nThe Weeknd - Starboy"}
+                  className="w-full bg-black/50 border border-white/15 rounded-xl p-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954] resize-none"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-white/60">
+                    {parseImportedTracks(spotifyPasteText).length} tracks detected
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={isSyncingSpotify || parseImportedTracks(spotifyPasteText).length === 0}
+                    className="px-5 py-2 rounded-xl bg-[#1DB954] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSyncingSpotify ? 'Importing...' : 'Import Tracks'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
