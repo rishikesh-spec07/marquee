@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { API_BASE_URL } from '../services/apiClient';
 import { AuthCard } from './AuthCard';
 import {
   Play,
@@ -89,6 +90,7 @@ export const ProfileView: React.FC = () => {
   const [spotifyUrl, setSpotifyUrl] = useState('');
   const [spotifyPasteText, setSpotifyPasteText] = useState('');
   const [spotifyCustomName, setSpotifyCustomName] = useState('Imported Playlist');
+  const [spotifyError, setSpotifyError] = useState<string | null>(null);
   const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
 
   const parseImportedTracks = (raw: string): Array<{ title: string; artist: string; album?: string; duration?: number }> => {
@@ -119,6 +121,10 @@ export const ProfileView: React.FC = () => {
         const [artist, ...rest] = line.split(' - ');
         const title = rest.join(' - ').trim();
         if (title) out.push({ title, artist: artist.trim() || 'Unknown Artist' });
+      } else if (/\s+by\s+/i.test(line)) {
+        const [title, ...rest] = line.split(/\s+by\s+/i);
+        const artist = rest.join(' by ').trim();
+        if (title.trim()) out.push({ title: title.trim(), artist: artist || 'Unknown Artist' });
       } else {
         out.push({ title: line, artist: 'Unknown Artist' });
       }
@@ -162,40 +168,57 @@ export const ProfileView: React.FC = () => {
 
   const handleSyncSpotifyPlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSpotifyError(null);
     const trimmed = spotifyUrl.trim();
-    if (!trimmed) return;
+    const idMatch = trimmed.match(/^(?:https:\/\/open\.spotify\.com\/playlist\/|spotify:playlist:)([a-zA-Z0-9]+)(?:\?.*)?$/);
+    if (!idMatch) {
+      setSpotifyError('Please enter a valid Spotify playlist link (https://open.spotify.com/playlist/...).');
+      return;
+    }
+    const playlistId = idMatch[1];
     setIsSyncingSpotify(true);
     try {
-      const res = await fetch('/api/playlists/import-spotify', {
+      const res = await fetch(`${API_BASE_URL}/api/spotify/import`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: trimmed })
+        body: JSON.stringify({ playlistId })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setSpotifyError('Connect your Spotify account first, or use "Import File / Paste" (no login needed).');
+        return;
+      }
+      if (res.status === 403 || res.status === 404) {
+        setSpotifyError(data?.error || 'Spotify only shares tracks of playlists you own or collaborate on.');
+        return;
+      }
+      if (res.status === 429) {
+        setSpotifyError(data?.error || 'Rate limited by Spotify. Please wait a moment and try again.');
+        return;
+      }
       if (!res.ok) {
-        showToast(data?.error || 'Failed to import Spotify playlist', 'alert');
+        setSpotifyError(data?.error || 'Something went wrong, try the file/paste import.');
         return;
       }
 
       const { addPlaylist, addSongToPlaylist } = useMusicStore.getState();
       const createdId = addPlaylist(data.name || 'Spotify Playlist');
       if (!createdId) {
-        showToast('Could not create playlist', 'alert');
+        setSpotifyError('Could not create playlist.');
         return;
       }
 
-      const tracks: Array<{ title: string; artist: string; duration: number }> = data.tracks || [];
+      const tracks: Array<{ title: string; artist: string; album?: string; duration?: number }> = data.tracks || [];
       let addedCount = 0;
       for (let i = 0; i < tracks.length; i++) {
         const t = tracks[i];
-        const catalogMatch = songsCatalog.find(
-          (s) => s.title.toLowerCase() === t.title.toLowerCase()
-        );
+        const catalogMatch = songsCatalog.find((s) => s.title.toLowerCase() === t.title.toLowerCase());
         const songObj = catalogMatch || {
           id: `spotify-${Date.now()}-${i}`,
           title: t.title,
           artist: t.artist,
-          album: data.name || 'Spotify Import',
+          album: t.album || data.name || 'Spotify Import',
           albumArt: '',
           duration: t.duration || 0,
           themeColor: '#1DB954'
@@ -204,11 +227,11 @@ export const ProfileView: React.FC = () => {
         addedCount++;
       }
 
-      showToast(`Synced ${addedCount} tracks from "${data.name}"!`, 'check');
+      showToast(`Synced ${addedCount} tracks!`, 'check');
       setSpotifyUrl('');
       setShowSpotifyModal(false);
     } catch {
-      showToast('Network error while syncing Spotify playlist', 'alert');
+      setSpotifyError('Could not reach the API server (it may be waking up). Try again or use "Import File / Paste".');
     } finally {
       setIsSyncingSpotify(false);
     }
@@ -905,10 +928,28 @@ export const ProfileView: React.FC = () => {
                     type="url"
                     required
                     value={spotifyUrl}
-                    onChange={(e) => setSpotifyUrl(e.target.value)}
+                    onChange={(e) => {
+                      setSpotifyUrl(e.target.value);
+                      if (spotifyError) setSpotifyError(null);
+                    }}
                     placeholder="https://open.spotify.com/playlist/..."
                     className="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#1DB954]"
                   />
+                  {spotifyError && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2">
+                      <p>{spotifyError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSpotifyError(null);
+                          setSpotifyTab('file');
+                        }}
+                        className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer"
+                      >
+                        Import from file or paste
+                      </button>
+                    </div>
+                  )}
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
