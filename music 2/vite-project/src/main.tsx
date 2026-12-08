@@ -14,6 +14,16 @@ if (typeof window !== 'undefined') {
     if (liteEnabled) {
       document.body.classList.add('marquee-lite');
     }
+    if (isNative) {
+      const thermalPlugin = (window as any).Capacitor?.Plugins?.ThermalGuard;
+      const applyThermal = (status: number, powerSave: boolean) => {
+        if (status >= 1 || powerSave) {
+          document.body.classList.add('marquee-lite');
+        }
+      };
+      thermalPlugin?.getStatus?.().then((res: any) => applyThermal(res?.thermalStatus ?? 0, Boolean(res?.isPowerSaveMode))).catch(() => {});
+      thermalPlugin?.addListener?.('thermalStatusChange', (res: any) => applyThermal(res?.thermalStatus ?? 0, Boolean(res?.isPowerSaveMode)));
+    }
   } catch {}
 
   let rafId = 0;
