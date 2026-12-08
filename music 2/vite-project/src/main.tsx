@@ -9,8 +9,9 @@ initCapacitorNative();
 if (typeof window !== 'undefined') {
   try {
     const isNative = Boolean((window as any).Capacitor?.isNativePlatform?.());
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
     const storedLite = localStorage.getItem('marquee_lite_mode');
-    const liteEnabled = storedLite !== null ? storedLite === 'true' : isNative;
+    const liteEnabled = storedLite !== null ? storedLite === 'true' : (isNative || isIOS);
     if (liteEnabled) {
       document.body.classList.add('marquee-lite');
     }

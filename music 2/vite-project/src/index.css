@@ -40,6 +40,11 @@ body.marquee-lite *::after {
     -webkit-backdrop-filter: blur(12px) !important;
     backdrop-filter: blur(12px) !important;
   }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs < 16px */
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 /* =========================================================================
