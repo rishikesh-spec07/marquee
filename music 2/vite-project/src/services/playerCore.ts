@@ -743,8 +743,12 @@ export class MusicPlayerCore {
   }
 
   private updateMediaSession(track: Song, isPlaying: boolean) {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof navigator === 'undefined') return;
     try {
+      if ('audioSession' in navigator) {
+        (navigator as any).audioSession.type = 'playback';
+      }
+      if (!('mediaSession' in navigator)) return;
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title || 'Unknown Track',
         artist: track.artist || 'Unknown Artist',
@@ -758,6 +762,17 @@ export class MusicPlayerCore {
       navigator.mediaSession.setActionHandler('pause', () => this.togglePlay());
       navigator.mediaSession.setActionHandler('previoustrack', () => useMusicStore.getState().playPrev());
       navigator.mediaSession.setActionHandler('nexttrack', () => useMusicStore.getState().playNext());
+      navigator.mediaSession.setActionHandler('seekbackward', (details) => {
+        const offset = details.seekOffset || 10;
+        const cur = useMusicStore.getState().currentTime || 0;
+        this.seekTo(Math.max(0, cur - offset));
+      });
+      navigator.mediaSession.setActionHandler('seekforward', (details) => {
+        const offset = details.seekOffset || 10;
+        const cur = useMusicStore.getState().currentTime || 0;
+        const dur = useMusicStore.getState().duration || 0;
+        this.seekTo(dur > 0 ? Math.min(dur, cur + offset) : cur + offset);
+      });
       navigator.mediaSession.setActionHandler('seekto', (details) => {
         if (typeof details.seekTime === 'number') this.seekTo(details.seekTime);
       });
