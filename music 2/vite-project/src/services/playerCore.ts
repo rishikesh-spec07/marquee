@@ -891,7 +891,9 @@ export class MusicPlayerCore {
         typeof track.audioUrl === 'string' &&
         /^https?:\/\//i.test(track.audioUrl.trim()) &&
         !track.audioUrl.toLowerCase().includes('youtube.com') &&
-        !track.audioUrl.toLowerCase().includes('youtu.be')
+        !track.audioUrl.toLowerCase().includes('youtu.be') &&
+        !track.audioUrl.toLowerCase().includes('itunes.apple.com') &&
+        !track.audioUrl.toLowerCase().includes('preview')
       ) {
         console.warn(`[Playback] All YouTube candidates failed for "${track.title}", falling back to audioUrl`);
         playSuccess = await this.playHtml5Audio(track, track.audioUrl.trim(), requestId);
