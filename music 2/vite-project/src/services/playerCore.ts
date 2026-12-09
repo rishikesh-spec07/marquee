@@ -834,8 +834,13 @@ export class MusicPlayerCore {
       });
     }
 
-    // 2. Resolve authentic playback source
-    const source = await resolvePlaybackSource(track);
+    // 2. Fast-path: if track already has a known YouTube videoId, play immediately without waiting on API
+    const knownYtId =
+      track.youtubeId ||
+      (typeof track.id === 'string' && track.id.startsWith('youtube:') ? track.id.slice(8) : '');
+    const source = knownYtId
+      ? { type: 'youtube' as const, videoId: knownYtId }
+      : await resolvePlaybackSource(track);
     if (requestId !== this.playbackRequestId) {
       console.log(`[Playback] Request #${requestId} was superseded during source resolution`);
       return false;
