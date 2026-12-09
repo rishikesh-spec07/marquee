@@ -85,12 +85,11 @@ export const ConnectionAndLoadingFeedback: React.FC = () => {
     }
   }, [audioState, playbackStatus, isOnline]);
 
-  // Determine if there is a real network, playback, or stall error
+  // Determine if there is a real network or playback error (never block on slowness/ads)
   const hasConnectionIssue =
     !isOnline ||
     audioState === 'error' ||
-    playbackStatus === 'error' ||
-    isStalled;
+    playbackStatus === 'error';
 
   const handleRetry = async () => {
     setIsRetrying(true);
