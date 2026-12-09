@@ -118,14 +118,16 @@ export class MusicPlayerCore {
         wrapper = document.createElement('div');
         wrapper.id = 'yt-player-wrapper';
         wrapper.style.position = 'fixed';
-        wrapper.style.top = '-9999px';
-        wrapper.style.left = '-9999px';
-        wrapper.style.width = '1px';
-        wrapper.style.height = '1px';
-        wrapper.style.zIndex = '-9999';
+        wrapper.style.bottom = '88px';
+        wrapper.style.right = '12px';
+        wrapper.style.width = '200px';
+        wrapper.style.height = '200px';
+        wrapper.style.zIndex = '45';
         wrapper.style.overflow = 'hidden';
-        wrapper.style.pointerEvents = 'none';
-        wrapper.style.opacity = '0';
+        wrapper.style.borderRadius = '12px';
+        wrapper.style.boxShadow = '0 8px 24px rgba(0,0,0,0.6)';
+        wrapper.style.pointerEvents = 'auto';
+        wrapper.style.opacity = '1';
 
         const mount = document.createElement('div');
         mount.id = 'yt-player-mount';
